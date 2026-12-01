@@ -17,6 +17,16 @@
   tooltips per column and colors by share like bars.
 - All of them work without the pack too (as buttons and text lines), and the designer offers
   and previews them (for 1.6). The designer's stand-in font now has ▲ ▼ ▶ − ·.
+- **API for what YAML menus use** (experimental): `Glyphwork.menu(id)` (the scene of a YAML
+  menu), `giveMenuItem(player, id)`, `cooldownLeft(player, key, length)` / `startCooldown(player,
+  key)` (shared with YAML cooldowns), `feed(view, url)` and `web(view, source)` (RSS/Atom and
+  web sources, cached like `items-from`).
+- **Designer: Java tab.** Shows the menu as Java code of the API (read-only, to copy): a class
+  with `scene()`, placeholders, conditions, variables and actions as code, forms as
+  `Form.builder(...)`, the command as `registerCommand(plugin)`, `open-on` as
+  `registerTriggers(plugin)` (join, menu item), `persist` in the player's data, `plain` as the
+  plain view, other menus, menu items, cooldowns and feeds through the new API methods.
+
 ## 1.5.0-mc1.21.11 – Paper 1.21.11, click sound, bar colors
 
 The 1.21.11 build of 1.5.0 (see 1.5.0 below): click sound, bar colors by value, `font:` on bars,

@@ -106,6 +106,10 @@ public final class GlyphworkPlugin extends JavaPlugin implements Listener {
         triggers = new de.flyingfinger.glyphwork.menu.MenuTriggers(this, () -> menus, this::openMenu,
             p -> settings.sendOnJoin() && !settings.provided() && !de.flyingfinger.glyphwork.core.Bedrock.is(p));
         getServer().getPluginManager().registerEvents(triggers, this);
+        service.onMenus(id -> {
+            Menus.Menu m = menus.get(id);
+            return m == null ? null : m.scene();
+        }, (p, id) -> triggers.give(p, id, false));
         loadMenus();
     }
 

@@ -6,6 +6,7 @@ import { toImageData } from '../pix.js';
 import { SKINS, a2FromStyle } from '../style.js';
 import { Theme } from '../model.js';
 import { renderMenu, fill, varValue, allHold, plain, optionsOf, SAMPLES } from './menu-render.js';
+import { toJava } from './java-export.js';
 import { FIELDS, ITEM_FIELDS, TYPES, FIELD_KEY, create, defaultFor, kindOf, setField, VERSIONS, LATEST, sinceOf, newerThan, compareVersions, unreleased } from './schema.js';
 import { t, getLang, setLang, applyI18n } from './i18n.js';
 import { catalog, fontTable, importArchive, loadStored, clearStored, iconSource, missingIcons, importPictures, importFonts } from './assets.js';
@@ -1375,6 +1376,19 @@ function refreshYaml(force = false) {
   try { ta.value = toYaml(menu); } catch (e) { ta.value = `# ${e.message}`; }
 }
 
+/** The menu as Java code of the API (read-only). */
+function javaSource() {
+  try {
+    return toJava(menu, { id: fileId, shared, target, lang: de() ? 'de' : 'en' });
+  } catch (e) {
+    return `// ${e.message}`;
+  }
+}
+
+function refreshJava() {
+  $('javaText').value = javaSource();
+}
+
 function refreshTemplates() {
   const ta = $('templatesYaml');
   if (document.activeElement === ta) return;
@@ -1388,6 +1402,7 @@ function changed(full) {
   draw();
   refreshLayers();
   if (!$('yamlText').closest('[hidden]')) refreshYaml();
+  if (!$('javaText').closest('[hidden]')) refreshJava();
   if (full) {
     refreshProps();
     refreshVars();
@@ -1417,10 +1432,11 @@ function refreshAll() {
 
 function showTab(name) {
   document.querySelectorAll('.side .tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-  for (const tab of ['element', 'menu', 'vars', 'forms', 'templates', 'yaml']) {
+  for (const tab of ['element', 'menu', 'vars', 'forms', 'templates', 'yaml', 'java']) {
     document.querySelector('.tab-' + tab).hidden = tab !== name;
   }
   if (name === 'yaml') refreshYaml(true);
+  if (name === 'java') refreshJava();
 }
 
 let toastTimer = 0;
@@ -1582,6 +1598,9 @@ function init() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $('applyYaml').onclick = () => { if (loadMenu($('yamlText').value)) toast('✔'); };
+  $('copyJava').onclick = async () => {
+    try { await navigator.clipboard.writeText(javaSource()); toast(t('copied')); } catch { $('javaText').select(); }
+  };
   $('copyYaml').onclick = async () => {
     try { await navigator.clipboard.writeText(toYaml(menu)); toast(t('copied')); } catch { $('yamlText').select(); }
   };

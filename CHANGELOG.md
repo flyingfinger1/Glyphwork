@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 – sections, tables, charts, Java tab
+
+Menus, configs and plugins made for 1.0 to 1.5 keep working. Supports Paper 26.1 to 26.3 (and
+1.21.11 as `1.6.0-mc1.21.11`). Six new elements, new API methods for what YAML menus use, and the
+designer writes a menu as Java code. The new elements and API methods are experimental.
 
 - **Sections and accordions** (`type: section`, API `Section`): a title bar that opens and closes
   the area below it; while closed, what lies below it in its column moves up. Sections with the same `group` form an

@@ -15,7 +15,7 @@ serves it from an embedded HTTP server and sends it on join. See
 
 **Status:** stable since 1.0 (see [Compatibility](#use-it-from-your-plugin)): autotiled skins with
 an editor, a public scene API, YAML menus with a designer, item icons and an example plugin. Other
-plugins build screens with panels, labels, buttons, lists, grids, tabs, scroll panes, sliders, checkboxes, choice buttons, navigation, text input and forms:
+plugins build screens with panels, labels, buttons, lists, grids, tables, tabs, scroll panes, folding sections, sliders, checkboxes, choice buttons, steppers, charts, navigation, text input and forms:
 [docs/api.md](docs/api.md). `/glyphwork test` opens the demo, built with that API.
 
 **Item icons:** 16 x 16 icons for 1595 items (in grids, buttons, lists, menus), drawn from the
@@ -81,7 +81,7 @@ Then build scenes as shown in [docs/api.md](docs/api.md). Changes: [CHANGELOG.md
 
 **Compatibility:** from 1.0 on the API keeps working across minor versions (1.x); breaking changes
 come only with 2.0. Two exceptions are marked in the code: `@ApiStatus.Experimental` (may still
-change in a minor version: tabs, scroll panes, big heads, text styles, item tooltips, the own plain
+change in a minor version: tabs, scroll panes, sections, segments, steppers, tables, badges, charts, big heads, text styles, item tooltips, the own plain
 view, `redrawAfter`, picture sizes, `redraw`, `openScene`, close reasons, `preloadHeads`) and `@ApiStatus.Internal` (getters Glyphwork's renderer reads; do not call
 them). New element types, form fields and display modes may be added, so give a `switch` over
 them a default branch. The same promise holds for the YAML menu format and `config.yml`; renamed

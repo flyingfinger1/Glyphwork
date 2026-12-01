@@ -228,6 +228,53 @@ function fillTemplate(v, values, used) {
  * of the entry in menu.elements it came from.
  */
 export const TAB_HEADER = 16;
+export const SECTION_HEADER = 16;
+const sectionKey = (el, top) => 'sec:' + String(el.id ?? 'section' + top).trim().toLowerCase();
+
+/** Whether a section is open (its variable, its group's state, or its own; like Section.isOpen). */
+export function sectionOpen(el, key, ctx) {
+  const id = key.slice(4);
+  const group = el.group != null && String(el.group).trim() !== '' ? String(el.group).trim().toLowerCase() : null;
+  if (el.var != null && String(el.var).trim() !== '') {
+    const v = varValue(ctx, String(el.var).toLowerCase()).trim().toLowerCase();
+    return group ? v === id : v === 'true';
+  }
+  const startOpen = el.open === true || el.open === 'true';
+  if (group) {
+    const g = ctx.pages?.['group:' + group];
+    return g == null ? startOpen : g === id;
+  }
+  const own = ctx.pages?.[key];
+  return own == null ? startOpen : own === 'open';
+}
+
+/** Width of an element as far as its settings tell (0: unknown); like SceneRenderer.inColumn. */
+function widthOf(el) {
+  const type = String(el.type ?? '').toLowerCase();
+  const d = { button: 64, list: 120, slider: 100, choice: 80, bar: 100, tabs: 160, scroll: 120, section: 160, segments: 120,
+    stepper: 64, table: 160, chart: 120 }[type];
+  if (type === 'grid') return Math.max(1, int(el.cols, 4)) * int(el.cell, 18);
+  if (type === 'icon' || type === 'checkbox') return ICON;
+  if (type === 'head') return int(el.size, 32);
+  if (type === 'badge') return 9;
+  return int(el.width, d ?? 0);
+}
+
+/** Whether an element overlaps [left, right) horizontally (unknown width: where it starts). */
+function inColumn(el, left, right) {
+  const x = int(el.x, 0);
+  return x < right && x + Math.max(1, widthOf(el)) > left;
+}
+
+/** What a click on a section's title bar does (the same state sectionOpen reads). */
+function sectionToggle(el, key, open) {
+  const id = key.slice(4);
+  const group = el.group != null && String(el.group).trim() !== '' ? String(el.group).trim().toLowerCase() : null;
+  if (el.var != null && String(el.var).trim() !== '') {
+    return { type: 'set', var: String(el.var).toLowerCase(), value: group ? (open ? '' : id) : String(!open), then: [] };
+  }
+  return group ? { type: 'page', id: 'group:' + group, page: open ? '' : id } : { type: 'page', id: key, page: open ? 'closed' : 'open' };
+}
 const tabsKey = (el, top) => String(el.id ?? 'tabs' + top);
 const tabId = (tb, i) => String(tb?.id ?? 'tab' + (i + 1)).trim().toLowerCase();
 
@@ -254,7 +301,16 @@ export function expand(menu, shared = {}) {
       if (font && (m.font == null || m.font === '')) m._font = font;
       const kids = String(el.type ?? '').toLowerCase() === 'tabs' ? m.tabs : null;
       if (kids) delete m.tabs;
+      const secKids = String(el.type ?? '').toLowerCase() === 'section' ? m.elements : null;
+      if (secKids) delete m.elements;
       out.push({ el: m, top, inTab });
+      if (Array.isArray(secKids)) {
+        // like Menus.java: elements of a section are placed relative to the area below its title bar
+        const mark = [...inTab, { key: sectionKey(el, top), id: 'open' }];
+        for (const child of secKids) {
+          walk(child, int(m.x, 0), int(m.y, 0) + SECTION_HEADER, [], depth + 1, top, mark, m.font || m._font || null);
+        }
+      }
       if (Array.isArray(kids)) {
         // like Menus.java: tab elements are placed relative to the panel below the tab buttons
         const key = tabsKey(el, top);
@@ -491,7 +547,7 @@ function drawCount(c, count, x, y, bottom = Infinity) {
  *   act: {type:'actions', list, item} | {type:'set', var, value, then} | {type:'page', id, page}
  */
 /** Elements that take font: (the others draw no text of their own). */
-const FONT_TYPES = new Set(['label', 'button', 'list', 'grid', 'checkbox', 'choice', 'tabs']);
+const FONT_TYPES = new Set(['label', 'button', 'list', 'grid', 'checkbox', 'choice', 'tabs', 'section', 'segments', 'stepper', 'table']);
 
 /** A loaded own font by name, or null (not loaded: the Minecraft font). */
 const fontNamed = (ctx, id) => ctx.fonts?.get(String(id).trim().toLowerCase()) ?? null;
@@ -523,8 +579,16 @@ function renderMenuIn(menu, skin, ctx) {
   const actionsOf = (el, item) => (el.actions == null ? null : { type: 'actions', list: list(el.actions), item });
 
   const active = {};
-  for (const { el, top, inTab } of items) {
+  // closed sections: what lies below them in the same list moves up (SceneRenderer.elements)
+  const folds = new Map();      // list (path of tabs/sections around it) -> [{bottom, amount}]
+  const listDy = new Map();     // key of a tabs or section element -> how far it moved (its elements move along)
+  for (const { el: el0, top, inTab } of items) {
     if (inTab && inTab.some((m) => active[m.key] !== m.id)) continue;
+    const cont = (inTab || []).map((m) => m.key + '=' + m.id).join('/');
+    const y0 = int(el0.y, 0);
+    let dy = inTab && inTab.length ? (listDy.get(inTab.at(-1).key) ?? 0) : 0;
+    for (const f of folds.get(cont) || []) if (y0 >= f.bottom && inColumn(el0, f.left, f.right)) dy += f.amount;
+    const el = dy ? { ...el0, y: y0 - dy } : el0;
     c.notIn = new Set();
     const f = (s, item) => fill(s, ctx, item);
     const type = String(el.type ?? '').toLowerCase();
@@ -546,6 +610,7 @@ function renderMenuIn(menu, skin, ctx) {
       errors.push({ top, text: 'cooldown: id / cooldown-key' });
     }
     const tip = el.tooltip != null ? f(el.tooltip) : null;
+    const boxesBefore = boxes.length;
     try {
       switch (type) {
         case 'label': {
@@ -743,10 +808,98 @@ function renderMenuIn(menu, skin, ctx) {
           boxes.push({ top, x, y, w, h });
           break;
         }
+        case 'section': {
+          const w = int(el.width, 160), h = Math.max(SECTION_HEADER, int(el.height, 80));
+          const key = sectionKey(el, top);
+          const open = sectionOpen(el, key, ctx);
+          active[key] = open ? 'open' : 'closed';
+          listDy.set(key, dy);
+          const t = c.tileSize();
+          if (open && h > SECTION_HEADER && String(el.frame ?? 'panel').toLowerCase() !== 'none') {
+            if (!c.rect(String(el.frame ?? 'panel'), x, y + SECTION_HEADER, w, h - SECTION_HEADER, null)) errors.push({ top, text: `frame '${el.frame ?? 'panel'}'` });
+          }
+          c.rect('button', x, y, w, SECTION_HEADER, color(el.tint) ?? BUTTON_GRAY);
+          const tw = Math.max(t, Math.floor(w / t) * t);
+          c.textOut(open ? '▼' : '▶', x + 5, y + 4, WHITE, true);
+          const title = plain(f(el.title ?? ''));
+          if (title) c.textOut(fit(title, tw - 22), x + 16, y + 4, WHITE, true);
+          region(x, y, w, SECTION_HEADER, null, sectionToggle(el, key, open));
+          if (!open && h > SECTION_HEADER) {
+            if (!folds.has(cont)) folds.set(cont, []);
+            folds.get(cont).push({ bottom: y0 + h, amount: h - SECTION_HEADER, left: x, right: x + w });
+          }
+          boxes.push({ top, x, y, w, h: open ? h : SECTION_HEADER, full: h });
+          break;
+        }
+        case 'segments': {
+          const opts = optionsOf(el.options);
+          const ids = Object.keys(opts);
+          const t = c.tileSize();
+          const bh = int(el.height, 16), h = Math.max(t, Math.floor(bh / t) * t);
+          const w = int(el.width, 120);
+          const n = Math.max(1, ids.length);
+          const cols = Math.max(n, Math.floor(w / t));
+          const v = String(el.var ?? '').toLowerCase();
+          const now = varValue(ctx, v).trim();
+          const picked = ids.includes(now) ? now : ids[0];
+          ids.forEach((id, i) => {
+            const x0 = x + Math.floor(i * cols / n) * t;
+            const sw = (Math.floor((i + 1) * cols / n) - Math.floor(i * cols / n)) * t;
+            const on = id === picked;
+            c.rect('button', x0, y, sw, h, on ? (color(el['selected-tint']) ?? 0x6cc34a) : (color(el.tint) ?? BUTTON_GRAY));
+            c.centered(fit(plain(opts[id]), sw - 6), x0, sw, y + Math.floor((h - 7) / 2), WHITE, true);
+            const optTip = el.tooltip != null ? f(String(el.tooltip).replace(/%option%/g, plain(opts[id]))) : null;
+            region(x0, y, sw, h, optTip, on ? null : { type: 'set', var: v, value: id, then: list(el.actions) });
+          });
+          boxes.push({ top, x, y, w, h: bh });
+          break;
+        }
+        case 'stepper': {
+          const t = c.tileSize();
+          const b = Math.max(t, Math.floor(16 / t) * t);
+          const w = Math.max(2 * b + t, Math.floor(int(el.width, 64) / t) * t);
+          const min = num(el.min, 0), max = num(el.max, 10), step = num(el.step, 1) > 0 ? num(el.step, 1) : 1;
+          const v = String(el.var ?? '').toLowerCase();
+          const raw = Number(varValue(ctx, v));
+          const now = Number.isFinite(raw) ? Math.max(min, Math.min(max, raw)) : min;
+          const stepTo = (dir) => Math.max(min, Math.min(max, min + Math.round((now + dir * step - min) / step) * step));
+          const shown = (n) => (el.text != null ? plain(String(el.text).replace(/%value%/g, format(n))) : format(n));
+          const down = now > min, up = now < max;
+          c.rect('slot', x + b, y, w - 2 * b, 16, null);
+          c.rect('button', x, y, b, 16, down ? (color(el.tint) ?? BUTTON_GRAY) : DISABLED);
+          c.rect('button', x + w - b, y, b, 16, up ? (color(el.tint) ?? BUTTON_GRAY) : DISABLED);
+          c.centered('−', x, b, y + 4, down ? WHITE : DISABLED_TEXT, down);
+          c.centered('+', x + w - b, b, y + 4, up ? WHITE : DISABLED_TEXT, up);
+          c.centered(fit(shown(now), w - 2 * b - 6), x + b, w - 2 * b, y + 4, WHITE, true);
+          region(x + b, y, w - 2 * b, 16, tip, null);
+          if (down) region(x, y, b, 16, shown(stepTo(-1)), { type: 'set', var: v, value: format(stepTo(-1)), then: list(el.actions) });
+          if (up) region(x + w - b, y, b, 16, shown(stepTo(1)), { type: 'set', var: v, value: format(stepTo(1)), then: list(el.actions) });
+          boxes.push({ top, x, y, w, h: 16 });
+          break;
+        }
+        case 'table': tableEl(c, el, top, ctx, boxes, regions); break;
+        case 'badge': {
+          const s = plain(f(el.text ?? '')).trim();
+          const hide = !(el['hide-zero'] === false || el['hide-zero'] === 'false');
+          if (!s || (hide && s === '0')) { boxes.push({ top, x, y, w: 9, h: 9, hidden: true }); break; }
+          const shown = fit(s, 60);
+          const tw = visibleWidth(shown);
+          const w = Math.max(9, tw + 5);
+          const argb = (0xff000000 | (color(el.color) ?? 0xd83a3a)) >>> 0;
+          c.fillRect(x + 1, y, w - 2, 1, argb);
+          c.fillRect(x, y + 1, w, 7, argb);
+          c.fillRect(x + 1, y + 8, w - 2, 1, argb);
+          c.textOut(shown, x + Math.floor((w - tw + 1) / 2), y + 1, color(el['text-color']) ?? WHITE);
+          region(x, y, w, 9, tip, null);
+          boxes.push({ top, x, y, w, h: 9 });
+          break;
+        }
+        case 'chart': chartEl(c, el, top, ctx, boxes, regions, f); break;
         case 'tabs': {
           const w = int(el.width, 160), h = int(el.height, 100);
           const t = c.tileSize();
           const key = String(el.id ?? 'tabs' + top);
+          listDy.set(key, dy);
           const tabs = el._tabs || [];
           const on = activeTab(el, key, ctx);
           active[key] = on;
@@ -862,6 +1015,8 @@ function renderMenuIn(menu, skin, ctx) {
       errors.push({ top, text: String(e?.message ?? e) });
     }
     useFont(fontBefore);
+    // how far the element moved up below closed sections (the designer places new elements by the unmoved layout)
+    if (dy) for (let i = boxesBefore; i < boxes.length; i++) boxes[i].shift = dy;
     for (const item of c.notIn) hints.push({ top, notIn: item });
   }
   // page buttons would cover other elements once a list gets more entries
@@ -1045,6 +1200,141 @@ function gridEl(c, el, top, ctx, boxes, regions, hints) {
   pager(c, id, page, pages, x, gy + nRows * pitch + 2, gw, regions);
   boxes.push({ top, x, y: gy, w: gw, h: nRows * pitch - (pitch - size) + (pages > 1 ? 18 : 0) });
   if (pages <= 1) boxes.push({ top, x, y: gy + nRows * pitch + 2, w: gw, h: 16, reserve: true });
+}
+
+/** Rows of a table: "cells:" of fixed items, else the columns' values (also for items-from samples). */
+function tableRows(el, ctx) {
+  const cols = Array.isArray(el.columns) ? el.columns : [];
+  const out = [];
+  const add = (def, item) => {
+    const f = (s) => fill(s, ctx, item);
+    if (def['show-if'] != null && !allHold(def['show-if'], f)) return;
+    const cells = Array.isArray(def.cells) ? def.cells.map((c) => plain(f(c)))
+      : cols.map((c) => plain(f(c?.value ?? '')));
+    out.push({
+      cells,
+      color: color(def.color) ?? WHITE,
+      tip: def.tooltip != null ? f(def.tooltip) : null,
+      act: def.actions == null ? null : { type: 'actions', list: list(def.actions), item },
+      selected: def['selected-if'] != null && allHold(def['selected-if'], f),
+    });
+  };
+  for (const def of el.items || []) if (def && typeof def === 'object') add(def, null);
+  const from = el['items-from'] != null ? sampleKey(el['items-from']) : null;
+  if (from && SAMPLES[from]) for (const item of SAMPLES[from]) add(el.item || {}, item);
+  return out;
+}
+
+/** Widths of the columns in inner px: fixed ones as given, the others share the rest (Table.widths). */
+function columnWidths(cols, inner) {
+  const w = cols.map((c) => Math.max(0, int(c?.width, 0)));
+  const fixed = w.reduce((a, b) => a + b, 0);
+  const open = w.filter((v) => v === 0).length;
+  const rest = Math.max(0, inner - fixed);
+  let k = 0;
+  return w.map((v) => (v === 0 ? Math.max(8, Math.floor(rest / open) + (k++ < rest % open ? 1 : 0)) : v));
+}
+
+function tableEl(c, el, top, ctx, boxes, regions) {
+  const x = int(el.x, 0), y = int(el.y, 0);
+  const id = String(el.id ?? `table${top}`);
+  const w = int(el.width, 160), nRows = Math.max(1, int(el.rows, 4));
+  const rh = Math.max(9, int(el['row-height'], 12));
+  const header = !(el.header === false || el.header === 'false');
+  const cols = Array.isArray(el.columns) ? el.columns : [];
+  const all = tableRows(el, ctx);
+  const pages = Math.max(1, Math.ceil(all.length / nRows));
+  const page = Math.max(0, Math.min(ctx.pages?.[id] ?? 0, pages - 1));
+  const shown = all.slice(page * nRows, page * nRows + nRows);
+  const t = c.tileSize();
+  const frameName = String(el.frame ?? 'slot');
+  let frameH = (header ? rh : 0) + nRows * rh + 2;
+  if (frameName.toLowerCase() !== 'none') {
+    frameH = Math.max(t, Math.ceil(frameH / t) * t);
+    c.rect(frameName, x, y, w, frameH, null, true);
+  }
+  const dw = frameName.toLowerCase() === 'none' ? w : Math.max(t, Math.floor(w / t) * t);
+  const widths = columnWidths(cols, dw - 6);
+  const cell = (s, cx, cy, cw, align, rgb) => {
+    const room = Math.max(1, cw - 3);
+    const part = fit(String(s ?? ''), room);
+    const vw = visibleWidth(part);
+    const a = String(align ?? 'left').toLowerCase();
+    c.textOut(part, cx + (a === 'right' ? room - vw : a === 'center' ? Math.floor((room - vw) / 2) : 0), cy, rgb, true);
+  };
+  let rowTop = y + 1;
+  if (header) {
+    let cx = x + 3;
+    cols.forEach((col, i) => { cell(col?.title ?? '', cx, rowTop + Math.floor((rh - 7) / 2), widths[i], col?.align, color(el['header-color']) ?? 0xffe070); cx += widths[i]; });
+    c.fillRect(x + 2, rowTop + rh - 1, dw - 4, 1, 0xff8b8b8b);
+    rowTop += rh;
+  }
+  const clickable = all.some((r) => r.act);
+  shown.forEach((r, i) => {
+    const rt = rowTop + i * rh;
+    if (r.selected) c.rect('button', x, rt, dw, rh, 0xffd25a);
+    let cx = x + 3;
+    cols.forEach((col, ci) => { cell(r.cells[ci] ?? '', cx, rt + Math.floor((rh - 7) / 2), widths[ci], col?.align, r.color); cx += widths[ci]; });
+    regions.push({ x, y: rt, w, h: rh, tip: r.tip, act: clickable ? r.act : null });
+  });
+  pager(c, id, page, pages, x, y + frameH + 4, w, regions);
+  boxes.push({ top, x, y, w, h: frameH + (pages > 1 ? 20 : 0) });
+  if (pages <= 1) boxes.push({ top, x, y: y + frameH + 4, w, h: 16, reserve: true });
+}
+
+/** "3, 5, %menu_x%" or a list -> numbers (after filling in, split at commas, semicolons, spaces). */
+function chartNumbers(v, f) {
+  const parts = Array.isArray(v) ? v.map(String) : String(v ?? '').split(',');
+  const out = [];
+  for (const p of parts) {
+    for (const q of f(p).split(/[,;\s]+/)) {
+      if (!q) continue;
+      const n = Number(q);
+      out.push(Number.isFinite(n) ? n : 0);
+    }
+  }
+  return out;
+}
+
+function chartEl(c, el, top, ctx, boxes, regions, f) {
+  const x = int(el.x, 0), y = int(el.y, 0);
+  const t = c.tileSize();
+  const w = Math.max(2 * t, Math.floor(int(el.width, 120) / t) * t);
+  const h = Math.max(2 * t, Math.floor(int(el.height, 48) / t) * t);
+  const frameName = String(el.frame ?? 'slot');
+  if (frameName.toLowerCase() !== 'none') c.rect(frameName, x, y, w, h, null);
+  const values = chartNumbers(el.values, f);
+  const labels = el.labels == null ? [] : (Array.isArray(el.labels) ? el.labels.map(String) : String(el.labels).split(',')).map((s) => plain(f(s.trim())));
+  const n = values.length;
+  boxes.push({ top, x, y, w, h: h + (labels.some((s) => s) ? 11 : 0) });
+  if (!n) return;
+  const maxSet = el.max != null && el.max !== '' ? Number(f(String(el.max))) : NaN;
+  const max = maxSet > 0 ? maxSet : Math.max(0, ...values);
+  const innerW = w - 2, innerH = h - 2;
+  const gap = n > 1 ? Math.max(0, int(el.gap, 1)) : 0;
+  const colW = Math.max(1, Math.floor((innerW - gap * (n - 1)) / n));
+  const x0 = x + 1 + Math.max(0, Math.floor((innerW - (colW * n + gap * (n - 1))) / 2));
+  // fill: one color, or steps {percent: color} like a bar
+  const colorAt = (share) => {
+    let fc = el.fill;
+    if (fc && typeof fc === 'object' && !Array.isArray(fc)) {
+      const steps = Object.entries(fc).map(([k, v]) => [Number(String(k).replace(/%$/, '')), v])
+        .filter(([k]) => Number.isFinite(k)).sort((a, b) => a[0] - b[0]);
+      fc = steps.length ? (steps.filter(([k]) => k <= share * 100 + 1e-9).pop() || steps[0])[1] : null;
+    }
+    return color(fc) ?? 0x80ff20;
+  };
+  values.forEach((v, i) => {
+    const share = max > 0 ? Math.max(0, Math.min(1, v / max)) : 0;
+    const ch = Math.round(share * innerH);
+    const cx = x0 + i * (colW + gap);
+    if (ch > 0) c.fillRect(cx, y + 1 + innerH - ch, colW, ch, (0xff000000 | colorAt(share)) >>> 0);
+    const label = labels[i] ?? '';
+    if (label) c.centered(fit(label, colW + gap), cx - Math.floor(gap / 2), colW + gap, y + h + 2, c.text & 0xffffff);
+    const tip = el.tooltip != null ? f(String(el.tooltip).replace(/%value%/g, format(v)).replace(/%label%/g, label))
+      : (label ? label + ': ' : '') + format(v);
+    regions.push({ x: cx, y: y + 1, w: colW + (i < n - 1 ? gap : 0), h: innerH, tip, act: null });
+  });
 }
 
 export function format(n) {

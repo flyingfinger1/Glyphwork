@@ -72,8 +72,14 @@ Glyphwork.get().open(player, settings);
 | `Slider.of(x, y, w, min, max, step)` | track + knob, 16 px high; `min`, `max`, `step` and the value are `double`; `.value`, `.onChange((click, value) -> ...)`, `.tint`, `.tooltip(value -> ...)`: a click on the track picks the value under the cursor (no dragging) |
 | `Checkbox.of(x, y)` | 16 x 16 box with a check mark and text; `.text`, `.color`, `.checked`, `.onChange((click, on) -> ...)` |
 | `Choice.of(x, y, w, "a", "b", ...)` | button "&lt; option &gt;"; left half = previous, right half = next; `.selected`, `.text(id -> shown)`, `.onChange((click, id) -> ...)` |
+| `Section.of(id, x, y, w, h, elements...)` | (experimental, since 1.6) title bar + area that opens and closes with a click on the title bar; `.title`, `.group("faq")` (accordion: one open at a time), `.startOpen(true)`, `.open(v -> ...)` + `.onToggle((click, open) -> ...)` to keep the state yourself, `.frame`, `.tint`, `.font`. Closed, every later element of the same list with `y` at or below the section's bottom that overlaps it horizontally moves up by `h - Section.HEADER` (other columns stay); the elements use scene coordinates, the area starts `Section.HEADER` (16) px below `y` |
+| `Segments.of(x, y, w, "a", "b", ...)` | (experimental, since 1.6) all options side by side, the picked one in `.selectedTint`; `.selected(v -> id)`, `.text(id -> shown)`, `.onChange((click, id) -> ...)`, `.tooltip(id -> ...)`, `.tint`, `.font` |
+| `Stepper.of(x, y, w, min, max, step)` | (experimental, since 1.6) "− value +", 16 px high; `.value(v -> ...)`, `.onChange((click, value) -> ...)` (within min and max), `.text(value -> "x" + value)`, `.tint`, `.tooltip`, `.font` |
+| `Table.of(id, x, y, w, rows, items)` | (experimental, since 1.6) a header row and one row per item; `.column(title, width, align, item -> text)` (width 0: share the rest), `.rowHeight(12)`, `.header(false)`, `.headerColor`, `.color`, `.markup`, `.tooltip`, `.onClick`, `.selectedIf`, `.frame`, `.font`; page buttons below when needed |
+| `Badge.of(x, y, v -> "3")` | (experimental, since 1.6) a 9 px high pill with a short text, drawn on top of what came before; `.color`, `.textColor`, `.hideZero(true)` (default: "0" and empty hide it), `.tooltip` |
+| `Chart.of(x, y, w, h)` | (experimental, since 1.6) a column chart, pixel exact; `.values(v -> List.of(3.0, 5.0))`, `.labels(...)` (below the frame), `.max(v -> ...)` (default the largest value), `.fill((v, share) -> color)`, `.gap(1)`, `.tooltip((v, index) -> ...)`, `.frame` |
 
-Slider, checkbox and choice redraw the scene after their handler (unless it opened, closed or
+Slider, checkbox, choice, segments, stepper and section redraw the scene after their handler (unless it opened, closed or
 redrew something itself), so the handler only stores the new value.
 
 Item icons: `Grid.icon(item -> "diamond")` (centered in the cell; `cell(26, 24)` keeps the slot

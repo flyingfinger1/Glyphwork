@@ -6,7 +6,7 @@ Glyphwork renders whole screens (panels, buttons, lists, grids, text) into the d
 
 ## For whom
 
-- **Server admins:** describe menus in YAML files (buttons that run commands, open other menus or ask for input, sliders, checkboxes, choices and forms, PlaceholderAPI, a command per menu, conditions, templates, variables, tabs, scroll panes, cooldowns, click sounds, progress bars that change color by value, lists of online players, worlds, RSS feeds or JSON web APIs, menus that refresh themselves) - no coding. See the [menu guide](https://github.com/flyingfinger1/Glyphwork/blob/main/docs/menus.md), or build them with the mouse in the [menu designer](https://flyingfinger1.github.io/Glyphwork/designer.html).
+- **Server admins:** describe menus in YAML files (buttons that run commands, open other menus or ask for input, sliders, checkboxes, choices and forms, PlaceholderAPI, a command per menu, conditions, templates, variables, tabs, scroll panes, folding sections and accordions, tables, steppers, column charts, badges, cooldowns, click sounds, progress bars that change color by value, lists of online players, worlds, RSS feeds or JSON web APIs, menus that refresh themselves) - no coding. See the [menu guide](https://github.com/flyingfinger1/Glyphwork/blob/main/docs/menus.md), or build them with the mouse in the [menu designer](https://flyingfinger1.github.io/Glyphwork/designer.html).
 - **Plugin developers:** build screens with the Java API.
 
 ```yaml
@@ -63,7 +63,7 @@ Glyphwork.get().open(player, settings);
 
 ## Limits
 
-- Paper 26.1 to 26.3, players with 26.1 to 26.3 clients (for Paper 1.21.11 take the `-mc1.21.11` versions). Parts marked experimental (tabs, scroll panes, web sources, the own plain view, Bedrock behaviour) may still change in a minor version.
+- Paper 26.1 to 26.3, players with 26.1 to 26.3 clients (for Paper 1.21.11 take the `-mc1.21.11` versions). Parts marked experimental (tabs, scroll panes, the elements new in 1.6, web sources, the own plain view, Bedrock behaviour) may still change in a minor version.
 - Dialogs report clicks only: no hover, no right click, no keys held while a dialog is open. Glyphwork's answer is a mode button or a first click as preview.
 - Text and icons are always drawn on top of frames; blocks show one face (no 3D), items drawn by special renderers (chests, beds, banners, shields) have no icon; small player heads are 8 x 8 and sit on the 9 px text grid (small elements with a head move by up to 4 px, big ones keep their place); painted heads sit anywhere.
 

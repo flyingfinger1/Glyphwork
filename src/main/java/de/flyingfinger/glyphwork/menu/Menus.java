@@ -644,6 +644,12 @@ public final class Menus {
             case de.flyingfinger.glyphwork.api.Head x -> x.visible(visible);
             case de.flyingfinger.glyphwork.api.Tabs x -> x.visible(visible);
             case de.flyingfinger.glyphwork.api.Scroll x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Section x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Segments x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Stepper x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Table<?> x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Badge x -> x.visible(visible);
+            case de.flyingfinger.glyphwork.api.Chart x -> x.visible(visible);
         }
     }
 
@@ -1056,9 +1062,292 @@ public final class Menus {
                 }
                 b.accept(bar);
             }
+            case "section" -> {
+                n.only(with("type", "id", "x", "y", "width", "height", "title", "frame", "tint", "open", "group", "var",
+                    "font", "elements"));
+                int x = n.integer("x");
+                int y = n.integer("y");
+                int height = n.optInt("height", 80);
+                if (height < de.flyingfinger.glyphwork.api.Section.HEADER) {
+                    throw n.error("height", "at least " + de.flyingfinger.glyphwork.api.Section.HEADER + " px (the title bar)");
+                }
+                String id = n.optString("id", "section" + autoId++).trim().toLowerCase();
+                List<Element> inner = new ArrayList<>();
+                int saved = elementIndex;
+                int ci = 0;
+                for (Node child : n.nodes("elements")) {
+                    for (Node c : templates.expand(child)) {
+                        // positions inside a section are relative to the area below the title bar
+                        element(inner::add, shifted(c, x, y + de.flyingfinger.glyphwork.api.Section.HEADER), index * 1000 + ci++);
+                    }
+                }
+                elementIndex = saved;
+                String group = n.optString("group", null);
+                de.flyingfinger.glyphwork.api.Section sec = de.flyingfinger.glyphwork.api.Section.of(id, x, y,
+                        n.optInt("width", 160), height, inner)
+                    .title(text(n.optString("title", "")))
+                    .frame(n.optString("frame", "panel"))
+                    .tint(n.optColor("tint", Button.GRAY))
+                    .group(group == null ? null : group.trim().toLowerCase())
+                    .startOpen(n.optBool("open", false))
+                    .font(font(n));
+                if (n.has("var")) {
+                    // with a group the variable holds the id of the open section, else true / false
+                    String var = varName(n);
+                    Vars mv = vars;
+                    if (group != null) {
+                        sec.open(v -> mv.get(v, var).trim().equalsIgnoreCase(id))
+                            .onToggle((c, open) -> mv.set(c, var, open ? id : ""));
+                    } else {
+                        sec.open(v -> "true".equalsIgnoreCase(mv.get(v, var).trim()))
+                            .onToggle((c, open) -> mv.set(c, var, String.valueOf(open)));
+                    }
+                }
+                b.accept(sec);
+            }
+            case "segments" -> {
+                n.only(with("type", "x", "y", "width", "height", "var", "options", "tint", "selected-tint", "tooltip",
+                    "actions", "font"));
+                String var = varName(n);
+                Map<String, String> options = options(n);
+                Vars mv = vars;
+                Actions.Chain then = Actions.parse(n.strings("actions"), n, "actions", this::get, vars, forms);
+                TextColor tint = n.optColor("tint", Button.GRAY);
+                String tip = n.optString("tooltip", null);
+                de.flyingfinger.glyphwork.api.Segments sg = de.flyingfinger.glyphwork.api.Segments.of(n.integer("x"), n.integer("y"),
+                        n.optInt("width", 120), List.copyOf(options.keySet()))
+                    .height(n.optInt("height", 16))
+                    .text(id -> net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(MM.deserialize(options.getOrDefault(id, id))))
+                    .selected(v -> mv.get(v, var).trim())
+                    .tint(v -> tint)
+                    .selectedTint(n.optColor("selected-tint", de.flyingfinger.glyphwork.api.Segments.SELECTED))
+                    .onChange((c, id) -> {
+                        mv.set(c, var, id);
+                        then.run(c, null);
+                    })
+                    .font(font(n));
+                if (tip != null) {
+                    // %option% is the option's text
+                    sg.tooltip(id -> MM.deserialize(tip.replace("%option%", options.getOrDefault(id, id))));
+                }
+                b.accept(sg);
+            }
+            case "stepper" -> {
+                n.only(with("type", "x", "y", "width", "var", "min", "max", "step", "text", "tint", "tooltip", "actions", "font"));
+                String var = varName(n);
+                float min = floatOf(n, "min", 0);
+                float max = floatOf(n, "max", 10);
+                float step = floatOf(n, "step", 1);
+                if (!(max >= min) || !(step > 0)) {
+                    throw n.error("max", "stepper needs min <= max and step > 0");
+                }
+                Vars mv = vars;
+                Actions.Chain then = Actions.parse(n.strings("actions"), n, "actions", this::get, vars, forms);
+                de.flyingfinger.glyphwork.api.Stepper st = de.flyingfinger.glyphwork.api.Stepper.of(n.integer("x"), n.integer("y"),
+                        n.optInt("width", 64), min, max, step)
+                    .value(v -> {
+                        Double d = Condition.number(mv.get(v, var).trim());
+                        return d == null ? min : d;
+                    })
+                    .tint(n.optColor("tint", Button.GRAY))
+                    .onChange((c, value) -> {
+                        mv.set(c, var, de.flyingfinger.glyphwork.dialog.FormValues.format(value));
+                        then.run(c, null);
+                    })
+                    .font(font(n));
+                if (n.has("text")) {
+                    // "%value% x": what is shown for a value (pixel text, no formatting)
+                    String t = n.string("text");
+                    st.text(value -> net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(MM.deserialize(t.replace("%value%", de.flyingfinger.glyphwork.dialog.FormValues.format(value)))));
+                }
+                if (tooltip(n) != null) {
+                    st.tooltip(tooltip(n));
+                }
+                b.accept(st);
+            }
+            case "table" -> {
+                n.only(with("type", "id", "x", "y", "width", "rows", "row-height", "header", "header-color", "frame", "columns",
+                    "items", "items-from", "item", "font"));
+                List<Node> colNodes = n.nodes("columns");
+                if (colNodes.isEmpty()) {
+                    throw n.error("columns", "list of columns expected ({ title, width, align, value })");
+                }
+                List<String> values = new ArrayList<>();
+                de.flyingfinger.glyphwork.api.Table<Row> tb = de.flyingfinger.glyphwork.api.Table.of(
+                        n.optString("id", "table" + autoId++), n.integer("x"), n.integer("y"), n.optInt("width", 160),
+                        n.optInt("rows", 4), rows(tableItems(n, colNodes, values)))
+                    .rowHeight(n.optInt("row-height", 12))
+                    .header(n.optBool("header", true))
+                    .headerColor(n.optColor("header-color", de.flyingfinger.glyphwork.api.Table.HEADER))
+                    .frame(n.optString("frame", "slot"))
+                    .markup(true)
+                    .color(e -> e.color)
+                    .tooltip(e -> e.tooltip)
+                    .selectedIf((v, e) -> e.selected)
+                    .font(font(n));
+                // only tables with actions take clicks (a plain table stays text without the pack)
+                boolean clickable = n.nodes("items").stream().anyMatch(i -> i.has("actions"))
+                    || (Templates.plain(n.raw().get("item")) instanceof Map<?, ?> im && im.containsKey("actions"));
+                if (clickable) {
+                    tb.onClick((c, e) -> e.onClick.accept(c));
+                }
+                for (int ci = 0; ci < colNodes.size(); ci++) {
+                    Node cn = colNodes.get(ci);
+                    cn.only(Set.of("title", "width", "align", "value"));
+                    Label.Align align;
+                    try {
+                        align = Label.Align.valueOf(cn.optString("align", "left").trim().toUpperCase());
+                    } catch (IllegalArgumentException e) {
+                        throw cn.error("align", "left, center or right expected");
+                    }
+                    int width = cn.optInt("width", 0);
+                    if (width < 0) {
+                        throw cn.error("width", "0 or more px expected (0: share the rest)");
+                    }
+                    int col = ci;
+                    tb.column(cn.optString("title", ""), width, align, e -> cellOf(e.text, col));
+                }
+                b.accept(tb);
+            }
+            case "badge" -> {
+                n.only(with("type", "x", "y", "text", "color", "text-color", "hide-zero", "tooltip"));
+                Vars mv = vars;
+                String t = n.string("text");
+                TextColor color = n.optColor("color", de.flyingfinger.glyphwork.api.Badge.RED);
+                de.flyingfinger.glyphwork.api.Badge bd = de.flyingfinger.glyphwork.api.Badge.of(n.integer("x"), n.integer("y"),
+                        v -> mv.fillPlain(v, t, null, null))
+                    .color(v -> color)
+                    .textColor(n.optColor("text-color", TextColor.color(0xFFFFFF)))
+                    .hideZero(n.optBool("hide-zero", true));
+                if (tooltip(n) != null) {
+                    bd.tooltip(tooltip(n));
+                }
+                b.accept(bd);
+            }
+            case "chart" -> {
+                n.only(with("type", "x", "y", "width", "height", "values", "labels", "max", "fill", "frame", "gap", "tooltip"));
+                Vars mv = vars;
+                List<String> valueTexts = listOrSplit(n, "values");
+                if (valueTexts.isEmpty()) {
+                    throw n.error("values", "values expected ([3, 5, 2] or \"%menu_a%, %menu_b%\")");
+                }
+                List<String> labelTexts = n.has("labels") ? listOrSplit(n, "labels") : List.of();
+                String max = n.optString("max", null);
+                java.util.NavigableMap<Double, TextColor> steps = fillSteps(n);
+                String tip = n.optString("tooltip", null);
+                Function<View, List<Double>> values = v -> {
+                    List<Double> out = new ArrayList<>();
+                    for (String s : valueTexts) {
+                        for (String part : mv.fillPlain(v, s, null, null).split("[,;\\s]+")) {
+                            if (!part.isBlank()) {
+                                out.add(number(part));
+                            }
+                        }
+                    }
+                    return out;
+                };
+                Function<View, List<String>> labels = v -> {
+                    List<String> out = new ArrayList<>();
+                    for (String s : labelTexts) {
+                        out.add(mv.fillPlain(v, s, null, null));
+                    }
+                    return out;
+                };
+                de.flyingfinger.glyphwork.api.Chart ct = de.flyingfinger.glyphwork.api.Chart.of(n.integer("x"), n.integer("y"),
+                        n.optInt("width", 120), n.optInt("height", 48))
+                    .values(values)
+                    .labels(labels)
+                    .fill((v, share) -> stepColor(steps, 100 * share))
+                    .frame(n.optString("frame", "slot"))
+                    .gap(n.optInt("gap", 1));
+                if (max != null) {
+                    ct.max(v -> number(mv.fillPlain(v, max, null, null)));
+                }
+                if (tip != null) {
+                    ct.tooltip((v, i) -> {
+                        List<Double> vals = values.apply(v);
+                        List<String> lbs = labels.apply(v);
+                        String value = i < vals.size() ? de.flyingfinger.glyphwork.dialog.FormValues.format(vals.get(i)) : "";
+                        return MM.deserialize(mv.fill(v, tip.replace("%value%", value)
+                            .replace("%label%", i < lbs.size() ? lbs.get(i) : ""), null, null));
+                    });
+                }
+                b.accept(ct);
+            }
             default -> throw n.error("type", "unknown type '" + type
-                + "' (label, button, panel, hitbox, icon, list, grid, slider, checkbox, choice, bar, image, head, tabs, scroll)");
+                + "' (label, button, panel, hitbox, icon, list, grid, slider, checkbox, choice, bar, image, head, tabs, scroll,"
+                + " section, segments, stepper, table, badge, chart)");
         }
+    }
+
+    /** Separates the cells of a table row in its text (a character no one types). */
+    private static final char CELL = '\u001F';
+
+    /** Cell {@code col} of a table row ("" if the row has fewer). */
+    private static String cellOf(String text, int col) {
+        String[] parts = text.split(String.valueOf(CELL), -1);
+        return col < parts.length ? parts[col] : "";
+    }
+
+    /**
+     * The items of a table as list items: "cells: [a, b]" becomes the row text (cells joined by
+     * {@link #CELL}); rows without cells (and items-from entries) take the columns' values.
+     */
+    private static Node tableItems(Node n, List<Node> colNodes, List<String> values) throws MenuException {
+        for (Node cn : colNodes) {
+            values.add(cn.optString("value", ""));
+        }
+        String joined = String.join(String.valueOf(CELL), values);
+        Map<String, Object> m = new LinkedHashMap<>();
+        n.raw().forEach((k, v) -> m.put(String.valueOf(k), v));
+        List<Object> items = new ArrayList<>();
+        for (Node item : n.nodes("items")) {
+            items.add(withCells(item, joined));
+        }
+        if (n.has("items")) {
+            m.put("items", items);
+        }
+        Object raw = Templates.plain(n.raw().get("item"));
+        if (raw instanceof Map<?, ?> im) {
+            m.put("item", withCells(new Node(im, n.path + ".item"), joined));
+        } else if (n.has("items-from")) {
+            m.put("item", Map.of("text", joined));
+        }
+        return new Node(m, n.path);
+    }
+
+    private static Map<String, Object> withCells(Node item, String joined) throws MenuException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        item.raw().forEach((k, v) -> m.put(String.valueOf(k), v));
+        Object cells = m.remove("cells");
+        if (cells instanceof List<?> list) {
+            m.put("text", String.join(String.valueOf(CELL), list.stream().map(String::valueOf).toList()));
+        } else if (cells != null) {
+            throw item.error("cells", "list of cell texts expected ([Steve, 120])");
+        } else if (!m.containsKey("text")) {
+            m.put("text", joined);
+        }
+        return m;
+    }
+
+    /** A list of texts, or one text split at commas ("3, 5, %menu_x%"). */
+    private static List<String> listOrSplit(Node n, String key) throws MenuException {
+        Object raw = Templates.plain(n.raw().get(key));
+        if (raw instanceof List<?> list) {
+            return list.stream().map(String::valueOf).toList();
+        }
+        if (raw == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String part : String.valueOf(raw).split(",")) {
+            if (!part.isBlank()) {
+                out.add(part.trim());
+            }
+        }
+        return out;
     }
 
     /** A number from a filled-in placeholder ("12", "1,234.5"), 0 if it is none. */

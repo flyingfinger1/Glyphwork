@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Sections and accordions** (`type: section`, API `Section`): a title bar that opens and closes
+  the area below it; while closed, what lies below it in its column moves up. Sections with the same `group` form an
+  accordion (one open at a time). The state is per player, or in a menu variable (`var`).
+- **Segments** (`type: segments`, API `Segments`): all options side by side, the picked one
+  highlighted.
+- **Stepper** (`type: stepper`, API `Stepper`): "− 5 +" with `min`, `max`, `step`; a button at
+  its limit is grayed out.
+- **Table** (`type: table`, API `Table`): columns with titles, widths and alignment, rows from
+  `cells:` or from `items-from` with a `value` per column, page buttons like lists.
+- **Badge** (`type: badge`, API `Badge`): a small colored pill with a number, e.g. on a button;
+  `0` hides it.
+- **Chart** (`type: chart`, API `Chart`): a column chart from values or placeholders, with labels,
+  tooltips per column and colors by share like bars.
+- All of them work without the pack too (as buttons and text lines), and the designer offers
+  and previews them (for 1.6). The designer's stand-in font now has ▲ ▼ ▶ − ·.
 ## 1.5.0-mc1.21.11 – Paper 1.21.11, click sound, bar colors
 
 The 1.21.11 build of 1.5.0 (see 1.5.0 below): click sound, bar colors by value, `font:` on bars,

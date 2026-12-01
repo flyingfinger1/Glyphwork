@@ -39,6 +39,19 @@ export const FIELDS = {
     ['inactive-tint', 'color'], ['tabs', 'yaml'], ['font', 'font']],
   scroll: [['id', 'text'], ['x', 'int'], ['y', 'int'], ['width', 'int'], ['height', 'int'], ['step', 'int'], ['frame', 'text'],
     ['elements', 'yaml']],
+  section: [['id', 'text'], ['x', 'int'], ['y', 'int'], ['width', 'int'], ['height', 'int'], ['title', 'text'], ['group', 'text'],
+    ['open', 'bool'], ['var', 'text'], ['frame', 'text'], ['tint', 'color'], ['elements', 'yaml'], ['font', 'font']],
+  segments: [['x', 'int'], ['y', 'int'], ['width', 'int'], ['height', 'int'], ['var', 'text'], ['options', 'options'],
+    ['tint', 'color'], ['selected-tint', 'color'], ['tooltip', 'text'], ['actions', 'lines'], ['font', 'font']],
+  stepper: [['x', 'int'], ['y', 'int'], ['width', 'int'], ['var', 'text'], ['min', 'int'], ['max', 'int'], ['step', 'text'],
+    ['text', 'text'], ['tint', 'color'], ['tooltip', 'text'], ['actions', 'lines'], ['font', 'font']],
+  table: [['id', 'text'], ['x', 'int'], ['y', 'int'], ['width', 'int'], ['rows', 'int'], ['row-height', 'int'], ['header', 'bool'],
+    ['header-color', 'color'], ['frame', 'text'], ['columns', 'yaml'], ['items', 'items'], ['items-from', 'from'], ['item', 'item'],
+    ['font', 'font']],
+  badge: [['x', 'int'], ['y', 'int'], ['text', 'text'], ['color', 'color'], ['text-color', 'color'], ['hide-zero', 'bool'],
+    ['tooltip', 'text']],
+  chart: [['x', 'int'], ['y', 'int'], ['width', 'int'], ['height', 'int'], ['values', 'text'], ['labels', 'text'], ['max', 'text'],
+    ['fill', 'fill'], ['frame', 'text'], ['gap', 'int'], ['tooltip', 'text']],
   use: [['use', 'use'], ['x', 'int'], ['y', 'int'], ['values', 'values']],
 };
 
@@ -58,9 +71,15 @@ export const ITEM_FIELDS = {
     ['actions', 'lines'], ['permission', 'text'], ['show-if', 'lines'], ['selected-if', 'lines']],
   grid: [['text', 'text'], ['icon', 'text'], ['count', 'text'], ['color', 'color'], ['tint', 'color'], ['tooltip', 'text'],
     ['actions', 'lines'], ['permission', 'text'], ['show-if', 'lines'], ['selected-if', 'lines']],
+  table: [['cells', 'lines'], ['color', 'color'], ['tooltip', 'text'], ['actions', 'lines'], ['permission', 'text'],
+    ['show-if', 'lines'], ['selected-if', 'lines']],
 };
 
-export const TYPES = ['label', 'button', 'panel', 'hitbox', 'icon', 'list', 'grid', 'slider', 'checkbox', 'choice', 'bar', 'image', 'head', 'tabs', 'scroll'];
+export const TYPES = ['label', 'button', 'panel', 'hitbox', 'icon', 'list', 'grid', 'slider', 'checkbox', 'choice', 'bar', 'image', 'head', 'tabs', 'scroll',
+  'section', 'segments', 'stepper', 'table', 'badge', 'chart'];
+
+/** Element types that came after 1.0, and the version. */
+export const TYPE_SINCE = { section: '1.6', segments: '1.6', stepper: '1.6', table: '1.6', badge: '1.6', chart: '1.6' };
 
 /** Field names that map to i18n keys (f_...). */
 export const FIELD_KEY = {
@@ -73,6 +92,10 @@ export const FIELD_KEY = {
   'items-from': 'itemsFrom', wrap: 'f_wrap', 'line-height': 'f_lineHeight', 'item-tooltip': 'f_itemTooltip',
   value: 'f_value', image: 'f_image', player: 'f_player', 'head-size': 'f_headSize', cooldown: 'f_cooldown',
   'cooldown-key': 'f_cooldownKey', 'selected-if': 'f_selectedIf', bold: 'f_bold', italic: 'f_italic', underline: 'f_underline', strikethrough: 'f_strike', tabs: 'f_tabs', elements: 'f_elements', 'cooldown-tooltip': 'f_cooldownTooltip', 'cooldown-message': 'f_cooldownMessage', font: 'f_font',
+  title: 'f_title', group: 'f_group', open: 'f_open', 'selected-tint': 'f_selectedTint', header: 'f_header',
+  'header-color': 'f_headerColor', columns: 'f_columns', cells: 'f_cells', 'hide-zero': 'f_hideZero', labels: 'f_labels', gap: 'f_gap',
+  'chart.values': 'f_chartValues', 'chart.max': 'f_chartMax', 'stepper.text': 'f_stepperText', 'section.elements': 'f_sectionElements',
+  'section.var': 'f_sectionVar',
 };
 
 /** A new element of this type at (x, y). */
@@ -102,6 +125,19 @@ export function create(type, x, y, de) {
         { id: 'two', title: tx('Zweiter', 'Second'), elements: [{ type: 'label', x: 6, y: 6, text: tx('Inhalt 2', 'Content 2') }] },
       ],
     };
+    case 'section': return {
+      type, x, y, width: 160, height: 56, title: tx('Mehr anzeigen', 'Show more'),
+      elements: [{ type: 'label', x: 6, y: 6, text: tx('Inhalt', 'Content') }],
+    };
+    case 'segments': return { type, x, y, width: 120, var: 'modus', options: tx(['leicht', 'normal', 'schwer'], ['easy', 'normal', 'hard']) };
+    case 'stepper': return { type, x, y, width: 64, var: 'anzahl', min: 1, max: 64 };
+    case 'table': return {
+      type, x, y, width: 160, rows: 3,
+      columns: [{ title: tx('Spieler', 'Player') }, { title: tx('Punkte', 'Points'), width: 48, align: 'right' }],
+      items: [{ cells: ['Steve', '120'] }, { cells: ['Alex', '95'] }],
+    };
+    case 'badge': return { type, x, y, text: '3' };
+    case 'chart': return { type, x, y, width: 120, height: 48, values: '3, 5, 2, 8, 6', labels: tx('Mo, Di, Mi, Do, Fr', 'Mo, Tu, We, Th, Fr') };
     default: return { type, x, y };
   }
 }
@@ -110,7 +146,9 @@ export function create(type, x, y, de) {
 export function defaultFor(el) {
   if (el.type === 'slider') return String(el.min ?? 0);
   if (el.type === 'checkbox') return 'false';
-  if (el.type === 'choice') {
+  if (el.type === 'stepper') return String(el.min ?? 0);
+  if (el.type === 'section') return el.group ? '' : 'false';
+  if (el.type === 'choice' || el.type === 'segments') {
     const o = el.options;
     return Array.isArray(o) ? String(o[0] ?? '') : o && typeof o === 'object' ? Object.keys(o)[0] ?? '' : '';
   }
@@ -144,7 +182,7 @@ export function setField(el, key, value) {
  * "not released yet" and is never the default. On a release, set RELEASED to it (and add the next
  * version once something new for it is committed).
  */
-export const VERSIONS = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5'];
+export const VERSIONS = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
 export const RELEASED = '1.5';
 export const LATEST = RELEASED;
 
@@ -220,6 +258,7 @@ export function newerThan(menu, target) {
     if (Array.isArray(node)) { node.forEach((n) => visit(n, top, type)); return; }
     if (!node || typeof node !== 'object') return;
     const t = typeof node.type === 'string' ? node.type.toLowerCase() : type;
+    if (typeof node.type === 'string' && TYPE_SINCE[t]) note(top, `type: ${t}`, TYPE_SINCE[t]);
     for (const [k, v] of Object.entries(node)) {
       const s = node.type ? sinceOf(t, k) : null;
       if (s) note(top, k, s);

@@ -91,7 +91,7 @@ public final class FallbackRenderer {
 
     private Model renderNow(Scene scene, View view) {
         List<Label> labels = new ArrayList<>();
-        List<Bar> bars = new ArrayList<>();
+        List<Object> bars = new ArrayList<>();
         List<Action> actions = new ArrayList<>();
         List<Tab> tabs = new ArrayList<>();
         List<Component> measure = new ArrayList<>();
@@ -102,7 +102,7 @@ public final class FallbackRenderer {
     }
 
     /** Sorts the elements into texts, bars, buttons and tabs (Scroll and Tabs open up in place). */
-    private void collect(java.util.ArrayDeque<Element> todo, View view, String sceneId, List<Label> labels, List<Bar> bars,
+    private void collect(java.util.ArrayDeque<Element> todo, View view, String sceneId, List<Label> labels, List<Object> bars,
                          List<Action> actions, List<Tab> tabs, List<Component> measure) {
         while (!todo.isEmpty()) {
             Element e = todo.poll();
@@ -188,6 +188,54 @@ public final class FallbackRenderer {
                                 Redraw.after(c -> cb.onChange().accept(c, !on))));
                         }
                     }
+                    case de.flyingfinger.glyphwork.api.Section sec -> {
+                        // the title as a button that opens or closes it; open: its elements follow
+                        boolean open = sec.isOpen(view);
+                        String title = sec.title().apply(view);
+                        actions.add(new Action(Component.text((open ? "\u25bc " : "\u25b6 ") + (title == null ? "" : title)), null,
+                            Redraw.after(sec::toggle)));
+                        if (open) {
+                            java.util.List<Element> inner = sec.elements();
+                            for (int i = inner.size() - 1; i >= 0; i--) {
+                                todo.push(inner.get(i));
+                            }
+                        }
+                    }
+                    case de.flyingfinger.glyphwork.api.Segments sg -> {
+                        String picked = sg.picked(view);
+                        for (String id : sg.options()) {
+                            boolean on = id.equals(picked);
+                            String text = sg.text().apply(id);
+                            Component tip = sg.tooltip() == null ? null : sg.tooltip().apply(id);
+                            if (on) {
+                                actions.add(new Action(Component.text("\u25b6 " + text), tip, c -> { }, true));
+                            } else if (sg.onChange() != null) {
+                                actions.add(new Action(Component.text(text), tip, Redraw.after(c -> sg.onChange().accept(c, id))));
+                            }
+                        }
+                    }
+                    case de.flyingfinger.glyphwork.api.Stepper st -> {
+                        if (st.onChange() != null) {
+                            double now = st.current(view);
+                            Component tip = st.tooltip() == null ? null : st.tooltip().apply(view);
+                            if (now > st.min()) {
+                                double v = st.stepped(view, -1);
+                                actions.add(new Action(Component.text("\u2212  " + stepText(st, v)), tip,
+                                    Redraw.after(c -> st.onChange().accept(c, v))));
+                            }
+                            if (now < st.max()) {
+                                double v = st.stepped(view, 1);
+                                actions.add(new Action(Component.text("+  " + stepText(st, v)), tip,
+                                    Redraw.after(c -> st.onChange().accept(c, v))));
+                            }
+                        }
+                        bars.add(st);
+                    }
+                    case de.flyingfinger.glyphwork.api.Table<?> tb -> table(tb, view, actions, bars);
+                    case de.flyingfinger.glyphwork.api.Badge bd -> {
+                        // a marker on something else: not shown on its own
+                    }
+                    case de.flyingfinger.glyphwork.api.Chart ct -> bars.add(ct);
                     case Choice ch -> {
                         if (ch.onChange() != null) {
                             String now = ch.text().apply(ch.options().get(ch.index(view)));
@@ -203,14 +251,14 @@ public final class FallbackRenderer {
         }
     }
 
-    private Model finish(Scene scene, View view, List<Label> labels, List<Bar> bars, List<Action> actions, List<Tab> tabs,
+    private Model finish(Scene scene, View view, List<Label> labels, List<Object> bars, List<Action> actions, List<Tab> tabs,
                          List<Component> measure) {
         List<Component> lines = new ArrayList<>();
-        List<de.flyingfinger.glyphwork.api.Element> texts = new ArrayList<>(labels);
+        List<Object> texts = new ArrayList<>(labels);
         texts.addAll(bars);
         texts.stream()
-            .sorted(Comparator.comparingInt(de.flyingfinger.glyphwork.api.Element::y)
-                .thenComparingInt(de.flyingfinger.glyphwork.api.Element::x))
+            .sorted(Comparator.comparingInt((Object o) -> o instanceof TableLines t ? t.y() : ((Element) o).y())
+                .thenComparingInt(o -> o instanceof TableLines t ? t.x() : ((Element) o).x()))
             .forEach(e -> {
                 if (e instanceof Label l) {
                     String s = l.text().apply(view);
@@ -222,6 +270,12 @@ public final class FallbackRenderer {
                     }
                 } else if (e instanceof Bar b) {
                     lines.add(barLine(b, view));
+                } else if (e instanceof de.flyingfinger.glyphwork.api.Chart ct) {
+                    lines.add(chartLine(ct, view));
+                } else if (e instanceof de.flyingfinger.glyphwork.api.Stepper st) {
+                    lines.add(Component.text(stepText(st, st.current(view)), LIGHT));
+                } else if (e instanceof TableLines tl) {
+                    lines.addAll(tl.lines());
                 }
             });
         return new Model(scene.title().apply(view), lines, actions, tabs, measure);
@@ -366,6 +420,62 @@ public final class FallbackRenderer {
     private static Component sliderLabel(Slider s, View view, double v) {
         Component tip = s.tooltip() == null ? null : s.tooltip().apply(view, v);
         return tip != null ? tip : Component.text(de.flyingfinger.glyphwork.dialog.FormValues.format(v));
+    }
+
+    private static String stepText(de.flyingfinger.glyphwork.api.Stepper st, double v) {
+        return st.text() != null ? String.valueOf(st.text().apply(v)) : de.flyingfinger.glyphwork.dialog.FormValues.format(v);
+    }
+
+    /** "Mon 3 · Tue 5 · Wed 2": a chart as one line of label and value pairs. */
+    static Component chartLine(de.flyingfinger.glyphwork.api.Chart ct, View view) {
+        List<Double> values = ct.values().apply(view);
+        List<String> labels = ct.labels().apply(view);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sb.append("  \u00b7  ");
+            }
+            String label = i < labels.size() ? labels.get(i) : null;
+            if (label != null && !label.isBlank()) {
+                sb.append(label).append(' ');
+            }
+            sb.append(de.flyingfinger.glyphwork.dialog.FormValues.format(values.get(i) == null ? 0 : values.get(i)));
+        }
+        return Component.text(sb.toString(), LIGHT);
+    }
+
+    /** The rows of a table that takes no clicks, as text lines (sorted in at the table's place). */
+    private record TableLines(int x, int y, List<Component> lines) {
+    }
+
+    /** A table: its rows as buttons (clickable) or text lines, cells joined by " · ", the header first. */
+    private static <T> void table(de.flyingfinger.glyphwork.api.Table<T> tb, View view, List<Action> actions, List<Object> bars) {
+        List<T> items = tb.items().apply(view);
+        int per = Math.max(1, tb.rows());
+        int pages = Math.max(1, (items.size() + per - 1) / per);
+        int page = Math.max(0, Math.min(view.page(tb.id()), pages - 1));
+        List<Component> lines = new ArrayList<>();
+        if (tb.header()) {
+            lines.add(Component.text(String.join("  \u00b7  ", tb.columns().stream().map(c -> c.title()).toList()),
+                NamedTextColor.GRAY));
+        }
+        for (int i = page * per; i < Math.min(items.size(), (page + 1) * per); i++) {
+            T item = items.get(i);
+            List<String> cells = tb.columns().stream().map(c -> {
+                String v = c.value().apply(item);
+                return v == null ? "" : tb.markup() ? PlainTextComponentSerializer.plainText().serialize(MM.deserialize(v)) : v;
+            }).toList();
+            Component row = Component.text((tb.isSelected(view, item) ? "\u25b6 " : "") + String.join("  \u00b7  ", cells));
+            if (tb.onClick() != null) {
+                actions.add(new Action(row, tb.tooltip() == null ? null : tb.tooltip().apply(item), c -> tb.onClick().accept(c, item)));
+            } else {
+                lines.add(row.color(LIGHT));
+            }
+        }
+        if (tb.onClick() != null) {
+            pager(tb.id(), page, pages, actions, view);
+        }
+        bars.add(new TableLines(tb.x(), tb.y(), lines));
     }
 
     /** A bar as text: ten blocks in its color, then its text or the percentage. */

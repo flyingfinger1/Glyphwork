@@ -122,6 +122,50 @@ of buttons, lists and grids has a drop shadow (grayed-out buttons do not); label
 | `choice` | `x`, `y`, `width` (80), `height` (16), `var`, `options` (list, or `value: text` pairs), `tint`, `tooltip`, `actions`, `font` ([own font](#own-fonts), *since 1.4*) |
 | `scroll` | a window onto its elements with a scroll bar: `x`, `y`, `width` (120), `height` (80, at least 48), `elements`, `step` (18), `id`, `frame` (around the window, default none) |
 | `tabs` | tabs on top of a panel: `x`, `y`, `width` (160), `height` (100, tabs included), `tabs` (list of `id`, `title`, `icon`, `elements`), `var` (keeps the active tab in a [menu variable](#variables)), `id`, `frame` (`panel`, for the panel and the tabs), `inactive-tint` (inactive tabs, default a bit darker), `font` ([own font](#own-fonts), *since 1.4*) |
+| `section` | *(since 1.6)* a title bar that opens and closes the area below it, see [sections](#sections-and-accordions): `x`, `y`, `width` (160), `height` (80, open, title bar of 16 px included), `title`, `elements` (positions relative to the area below the title bar), `open` (`true`: open at first), `group` (accordion: one open at a time), `var`, `id`, `frame` (of the area, `panel`; `none`), `tint` (title bar), `font` |
+| `segments` | *(since 1.6)* all options side by side, the picked one highlighted: `x`, `y`, `width` (120, split evenly in whole tiles), `height` (16), `var`, `options` (list, or `value: text` pairs), `tint`, `selected-tint` (default green), `tooltip` (`%option%` = the option's text), `actions` (after a change), `font` |
+| `stepper` | *(since 1.6)* "− 5 +": `x`, `y`, `width` (64), `var`, `min` (0), `max` (10), `step` (1), `text` (what is shown, `%value%` = the number, e.g. `"%value% x"`), `tint`, `tooltip`, `actions` (after a change), `font`; a button at its limit is grayed out |
+| `table` | *(since 1.6)* columns with a header row: `x`, `y`, `width` (160), `rows` (4), `row-height` (12), `columns` (list of `title`, `width` (px; without: share the rest), `align` (`left`/`center`/`right`), `value` (text of the cell for each row, e.g. `"%item_name%"`)), `items` (`cells: [Steve, 120]`, `color`, `tooltip`, `actions`, `permission`, `show-if`, `selected-if`), `items-from` + `item`, `header` (`false`: no header row), `header-color`, `frame` (`slot`), `id`, `font`; page buttons below when needed (+20 px). Rows take clicks only when some row has `actions` |
+| `badge` | *(since 1.6)* a small colored pill with a number or a word, e.g. on the corner of a button: `x`, `y` (its top-left; 9 px high), `text` (placeholders allowed), `color` (red), `text-color` (white), `hide-zero` (`true`: `0` and empty hide it), `tooltip`. Put it after the element it marks, so it is drawn on top |
+| `chart` | *(since 1.6)* a column chart: `x`, `y`, `width` (120), `height` (48), `values` (`[3, 5, 2]` or `"%menu_a%, %menu_b%"`), `labels` (below the columns, `[Mo, Di]` or `"Mo, Di"`), `max` (the value of a full column, default the largest value), `fill` (color, or steps by share like a bar), `gap` (1 px between columns), `frame` (`slot`), `tooltip` (`%label%`, `%value%`; default "label: value") |
+
+### Sections and accordions
+
+*(since 1.6)* A `section` is a title bar with an area below it. A click on the title bar opens or
+closes the area. While it is closed, everything further down in its column moves up by the area's
+height: elements of the same list with a `y` at or below the section's bottom edge that overlap it
+from left to right. So stacked sections close the gap, and a column next to it (a second column of
+the menu) stays where it is. Sections with the same `group` form an
+accordion: opening one closes the others.
+
+```yaml
+- type: section
+  group: faq
+  open: true              # open at first
+  x: 8
+  y: 20
+  width: 160
+  height: 56              # open: 16 px title bar + 40 px area
+  title: "How do I get a plot?"
+  elements:
+    - { type: label, x: 6, y: 6, width: 148, wrap: true, text: "Type /plot auto." }
+- type: section
+  group: faq
+  x: 8
+  y: 76                   # right below the first one when it is open
+  width: 160
+  height: 56
+  title: "Can I build with friends?"
+  elements:
+    - { type: label, x: 6, y: 6, width: 148, wrap: true, text: "Yes: /plot trust <name>." }
+```
+
+Without `var` Glyphwork remembers the state per player while the menu is open. With `var` it is a
+[menu variable](#variables): `true` / `false` for a single section, the `id` of the open one for a
+group (so give the sections an `id`). The menu keeps its size: what moved up leaves room at the
+bottom. Player heads below a closed section sit on the 9 px text grid, so areas that are a multiple
+of 9 px high keep them where they were. Without the pack, a section is a button "▶ title" that
+opens it; open, its elements follow.
 
 **Bar colors by value** *(since 1.5)*: `fill` can also be steps, each from a share of `max` (in
 percent) on; below the lowest step its color counts:

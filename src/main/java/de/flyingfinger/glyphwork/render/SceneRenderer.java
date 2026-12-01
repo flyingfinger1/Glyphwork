@@ -1,6 +1,12 @@
 package de.flyingfinger.glyphwork.render;
 
+import de.flyingfinger.glyphwork.api.Badge;
 import de.flyingfinger.glyphwork.api.Bar;
+import de.flyingfinger.glyphwork.api.Chart;
+import de.flyingfinger.glyphwork.api.Section;
+import de.flyingfinger.glyphwork.api.Segments;
+import de.flyingfinger.glyphwork.api.Stepper;
+import de.flyingfinger.glyphwork.api.Table;
 import de.flyingfinger.glyphwork.api.Button;
 import de.flyingfinger.glyphwork.api.Checkbox;
 import de.flyingfinger.glyphwork.api.Choice;
@@ -102,6 +108,10 @@ public final class SceneRenderer {
             case Choice ch -> ch.font();
             case Tabs t -> t.font();
             case Bar b -> b.font();
+            case Section s -> s.font();
+            case Segments s -> s.font();
+            case Stepper s -> s.font();
+            case Table<?> t -> t.font();
             default -> null;
         };
         return id == null || id.isBlank() ? current : font(id);
@@ -215,11 +225,65 @@ public final class SceneRenderer {
         if (scene.font() != null && !scene.font().isBlank()) {
             line.font(font(scene.font()));
         }
-        int i = 0;
-        for (Element e : scene.elements()) {
-            element(line, e, view, binder, scene.id() + "#" + i++, scene);
-        }
+        elements(line, scene.elements(), view, binder, i -> scene.id() + "#" + i, scene);
         return line;
+    }
+
+    /**
+     * Elements of one list (the scene, a tab, a scroll pane, a section) in order. Below a closed
+     * section (y at or under its bottom edge, and in its column: overlapping it from left to right)
+     * everything later in the list moves up by the height of its folded area, so stacked sections
+     * close the gap; a column next to it stays where it is.
+     */
+    private void elements(LineBuilder line, List<Element> list, View view, Binder binder,
+                          java.util.function.IntFunction<String> nameOf, Scene scene) {
+        List<int[]> folds = new java.util.ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            Element e = list.get(i);
+            int dy = 0;
+            for (int[] f : folds) {
+                if (e.y() >= f[0] && inColumn(e, f[2], f[3])) {
+                    dy += f[1];
+                }
+            }
+            line.move(-dy);
+            try {
+                element(line, e, view, binder, nameOf.apply(i), scene);
+            } finally {
+                line.move(dy);
+            }
+            if (e instanceof Section sec && sec.body() > 0 && Boolean.TRUE.equals(sec.visible().test(view)) && !sec.isOpen(view)) {
+                folds.add(new int[] {sec.y() + sec.height(), sec.body(), sec.x(), sec.x() + sec.width()});
+            }
+        }
+    }
+
+    /** Whether an element overlaps [left, right) horizontally (elements of unknown width: where they start). */
+    static boolean inColumn(Element e, int left, int right) {
+        int w = switch (e) {
+            case Label l -> Math.max(0, l.width());
+            case Button b -> b.width();
+            case Panel p -> p.width();
+            case Hitbox h -> h.width();
+            case Icon i -> IconCatalog.SIZE;
+            case ListView<?> l -> l.width();
+            case Grid<?> g -> g.cols() * g.cellPitch();
+            case Slider s -> s.width();
+            case Checkbox c -> Checkbox.SIZE;
+            case Choice c -> c.width();
+            case Bar b -> b.width();
+            case Image i -> Math.max(0, i.width());
+            case Head h -> h.size();
+            case Tabs t -> t.width();
+            case Scroll s -> s.width();
+            case Section s -> s.width();
+            case Segments s -> s.width();
+            case Stepper s -> s.width();
+            case Table<?> t -> t.width();
+            case Badge b -> Badge.HEIGHT;
+            case Chart c -> c.width();
+        };
+        return e.x() < right && e.x() + Math.max(1, w) > left;
     }
 
     /** One element; hidden ones are skipped (their number still counts, so click names stay stable). */
@@ -258,6 +322,12 @@ public final class SceneRenderer {
                 case Image im -> image(line, im, view, binder, name);
                 case Tabs t -> tabs(line, t, view, binder, name, scene);
                 case Scroll sc -> scroll(line, sc, view, binder, name, scene);
+                case Section sec -> section(line, sec, view, binder, name, scene);
+                case Segments sg -> segments(line, sg, view, binder, name);
+                case Stepper st -> stepper(line, st, view, binder, name);
+                case Table<?> tb -> table(line, tb, view, binder, name);
+                case Badge bd -> badge(line, bd, view);
+                case Chart ct -> chart(line, ct, view);
                 case Head hd -> {
                     String who = hd.player().apply(view);
                     if (who != null && !who.isBlank()) {
@@ -590,9 +660,7 @@ public final class SceneRenderer {
             line.centered(line.fit(tab.title(), tw - 6), textX, tw, ty + 5, text, null);
         }
         if (active != null) {
-            for (int i = 0; i < active.elements().size(); i++) {
-                element(line, active.elements().get(i), view, binder, name + "/" + active.id() + "#" + i, scene);
-            }
+            elements(line, active.elements(), view, binder, i -> name + "/" + active.id() + "#" + i, scene);
         }
     }
 
@@ -603,9 +671,7 @@ public final class SceneRenderer {
     private void scroll(LineBuilder line, Scroll s, View view, Binder binder, String name, Scene scene) {
         List<Element> inner = s.elements();
         line.window(s.y(), s.y(), 0);
-        for (int i = 0; i < inner.size(); i++) {
-            element(line, inner.get(i), view, (n, a) -> null, name + "/" + i, scene);
-        }
+        elements(line, inner, view, (n, a) -> null, i -> name + "/" + i, scene);
         int bottom = line.endWindow();
         int content = bottom == Integer.MIN_VALUE ? 0 : bottom - s.y();
         int step = s.step();
@@ -619,9 +685,7 @@ public final class SceneRenderer {
             }
         }
         line.window(s.y(), s.y() + s.height(), -off);
-        for (int i = 0; i < inner.size(); i++) {
-            element(line, inner.get(i), view, binder, name + "/" + i, scene);
-        }
+        elements(line, inner, view, binder, i -> name + "/" + i, scene);
         line.endWindow();
         if (max == 0) {
             return;
@@ -665,6 +729,248 @@ public final class SceneRenderer {
             }
             hitbox(line, bx, top + i * 8, Scroll.BAR, 8,
                 binder.bind(name + ":to" + target, Redraw.after(c -> c.set(key, target))), null);
+        }
+    }
+
+    /**
+     * Title bar ("▼ Title", a button frame) and, while open, the area below with its elements. A
+     * click on the title bar opens or closes it; what lies below moves (see {@link #elements}).
+     */
+    private void section(LineBuilder line, Section sec, View view, Binder binder, String name, Scene scene) {
+        boolean open = sec.isOpen(view);
+        Frame bar = frame("button");
+        ClickEvent click = binder.bind(name + ":toggle", Redraw.after(sec::toggle));
+        if (open && sec.body() > 0) {
+            Frame body = frame(sec.frame());
+            if (body != null) {
+                line.frame(body, sec.x(), sec.y() + Section.HEADER, sec.width(), sec.body(), null, null, null);
+            }
+        }
+        if (bar != null) {
+            line.frame(bar, sec.x(), sec.y(), sec.width(), Section.HEADER, sec.tint(), click, null);
+        } else {
+            hitbox(line, sec.x(), sec.y(), sec.width(), Section.HEADER, click, null);
+        }
+        int w = bar == null ? sec.width() : Math.max(bar.tileSize(), sec.width() / bar.tileSize() * bar.tileSize());
+        ShadowColor shadow = LineBuilder.shadowOf(WHITE);
+        line.text(open ? "▼" : "▶", sec.x() + 5, sec.y() + 4, WHITE, shadow);
+        String title = sec.title().apply(view);
+        if (title != null && !title.isEmpty()) {
+            line.text(line.fit(title, w - 22), sec.x() + 16, sec.y() + 4, WHITE, shadow);
+        }
+        if (open) {
+            elements(line, sec.elements(), view, binder, i -> name + "/" + i, scene);
+        }
+    }
+
+    /** Buttons side by side in whole tiles, the picked one in its own color; a click picks another. */
+    private void segments(LineBuilder line, Segments sg, View view, Binder binder, String name) {
+        List<String> opts = sg.options();
+        Frame f = frame("button");
+        int ts = f == null ? 8 : f.tileSize();
+        int n = opts.size();
+        int cols = Math.max(n, sg.width() / ts);
+        int h = f == null ? sg.height() : Math.max(ts, sg.height() / ts * ts);
+        String picked = sg.picked(view);
+        TextColor tint = sg.tint().apply(view);
+        ShadowColor shadow = LineBuilder.shadowOf(WHITE);
+        for (int i = 0; i < n; i++) {
+            String id = opts.get(i);
+            int x0 = sg.x() + i * cols / n * ts;
+            int w = ((i + 1) * cols / n - i * cols / n) * ts;
+            boolean on = id.equals(picked);
+            ClickEvent click = on || sg.onChange() == null ? null
+                : binder.bind(name + ":" + i, Redraw.after(c -> sg.onChange().accept(c, id)));
+            Component tip = sg.tooltip() == null ? null : sg.tooltip().apply(id);
+            if (f != null) {
+                line.frame(f, x0, sg.y(), w, h, on ? sg.selectedTint() : tint, click, tip);
+            } else {
+                hitbox(line, x0, sg.y(), w, h, click, tip);
+            }
+            String s = line.fit(String.valueOf(sg.text().apply(id)), w - 6);
+            line.centered(s, x0, w, sg.y() + (h - 7) / 2, WHITE, shadow);
+        }
+    }
+
+    /** "−" button, the value in a sunken field, "+" button; a button at its limit is grayed out. */
+    private void stepper(LineBuilder line, Stepper st, View view, Binder binder, String name) {
+        Frame button = frame("button");
+        Frame field = frame("slot");
+        int ts = button == null ? 8 : button.tileSize();
+        int b = Math.max(ts, Stepper.HEIGHT / ts * ts);
+        int w = Math.max(2 * b + ts, st.width() / ts * ts);
+        double now = st.current(view);
+        boolean down = now > st.min() && st.onChange() != null;
+        boolean up = now < st.max() && st.onChange() != null;
+        ClickEvent minus = down ? binder.bind(name + ":minus", Redraw.after(c -> st.onChange().accept(c, st.stepped(c, -1)))) : null;
+        ClickEvent plus = up ? binder.bind(name + ":plus", Redraw.after(c -> st.onChange().accept(c, st.stepped(c, 1)))) : null;
+        Component tip = tooltip(st.tooltip(), view);
+        if (field != null) {
+            line.frame(field, st.x() + b, st.y(), w - 2 * b, Stepper.HEIGHT, null, null, null);
+        }
+        hitbox(line, st.x() + b, st.y(), w - 2 * b, Stepper.HEIGHT, null, tip);
+        if (button != null) {
+            line.frame(button, st.x(), st.y(), b, Stepper.HEIGHT, down ? st.tint() : Button.DISABLED, minus,
+                down ? Component.text(text(st, st.stepped(view, -1))) : null);
+            line.frame(button, st.x() + w - b, st.y(), b, Stepper.HEIGHT, up ? st.tint() : Button.DISABLED, plus,
+                up ? Component.text(text(st, st.stepped(view, 1))) : null);
+        } else {
+            hitbox(line, st.x(), st.y(), b, Stepper.HEIGHT, minus, null);
+            hitbox(line, st.x() + w - b, st.y(), b, Stepper.HEIGHT, plus, null);
+        }
+        int ty = st.y() + (Stepper.HEIGHT - 7) / 2;
+        line.centered("−", st.x(), b, ty, down ? WHITE : DISABLED_TEXT, down ? LineBuilder.shadowOf(WHITE) : null);
+        line.centered("+", st.x() + w - b, b, ty, up ? WHITE : DISABLED_TEXT, up ? LineBuilder.shadowOf(WHITE) : null);
+        line.centered(line.fit(text(st, now), w - 2 * b - 6), st.x() + b, w - 2 * b, ty, WHITE, LineBuilder.shadowOf(WHITE));
+    }
+
+    private static String text(Stepper st, double value) {
+        return st.text() != null ? String.valueOf(st.text().apply(value)) : de.flyingfinger.glyphwork.dialog.FormValues.format(value);
+    }
+
+    /** Header row, a 1 px line, then the rows of this page, every column aligned on its own. */
+    private <T> void table(LineBuilder line, Table<T> tb, View view, Binder binder, String name) {
+        List<T> items = tb.items().apply(view);
+        List<Table.Column<T>> cols = tb.columns();
+        int perPage = Math.max(1, tb.rows());
+        int page = pageOf(view, tb.id(), items.size(), perPage);
+        int rh = Math.max(9, tb.rowHeight());
+        int head = tb.header() ? rh : 0;
+        Frame bg = frame(tb.frame());
+        int frameHeight = head + tb.rows() * rh + 2;
+        if (bg != null) {
+            frameHeight = tilesUp(frameHeight, bg.tileSize());
+            line.frame(bg, tb.x(), tb.y(), tb.width(), frameHeight, null, null, null);
+        }
+        int width = bg == null ? tb.width() : Math.max(bg.tileSize(), tb.width() / bg.tileSize() * bg.tileSize());
+        int[] widths = tb.widths(width - 6);
+        int top = tb.y() + 1;
+        if (tb.header()) {
+            int cx = tb.x() + 3;
+            for (int c = 0; c < cols.size(); c++) {
+                cell(line, cols.get(c).title(), false, cx, top + (rh - 7) / 2, widths[c], cols.get(c).align(), tb.headerColor());
+                cx += widths[c];
+            }
+            rule(line, tb.x() + 2, top + rh - 1, width - 4, TextColor.color(0x8B8B8B), false);
+            top += rh;
+        }
+        Frame highlight = theme.find("button");
+        for (int r = 0; r < tb.rows(); r++) {
+            int index = page * perPage + r;
+            if (index >= items.size()) {
+                break;
+            }
+            T item = items.get(index);
+            int rowTop = top + r * rh;
+            if (highlight != null && tb.isSelected(view, item)) {
+                line.frame(highlight, tb.x(), rowTop, width, rh, tb.selectedTint(), null, null);
+            }
+            TextColor color = tb.color().apply(item);
+            int cx = tb.x() + 3;
+            for (int c = 0; c < cols.size(); c++) {
+                String v = cols.get(c).value().apply(item);
+                cell(line, v == null ? "" : v, tb.markup(), cx, rowTop + (rh - 7) / 2, widths[c], cols.get(c).align(), color);
+                cx += widths[c];
+            }
+            ClickEvent click = tb.onClick() == null ? null : binder.bind(name + ":row" + index, c -> tb.onClick().accept(c, item));
+            hitbox(line, tb.x(), rowTop, width, rh, click, tb.tooltip() == null ? null : tb.tooltip().apply(item));
+        }
+        pager(line, tb.id(), page, pages(items.size(), perPage), tb.x(), tb.y() + frameHeight + 4, width, binder, name);
+    }
+
+    /** One table cell: cut to its column (3 px apart from the next) and aligned in it. */
+    private void cell(LineBuilder line, String s, boolean markup, int x, int y, int w, Label.Align align, TextColor color) {
+        int room = Math.max(1, w - 3);
+        if (markup) {
+            List<RichText.Span> spans = RichText.fit(line.font(), RichText.parse(s, new RichText.Look(color, false, false, false, false)), room);
+            int vw = RichText.visibleWidth(line.font(), spans);
+            rich(line, spans, x + offset(align, room, vw), y, color, true);
+            return;
+        }
+        String t = line.fit(s, room);
+        line.text(t, x + offset(align, room, line.visibleWidth(t)), y, color, LineBuilder.shadowOf(color));
+    }
+
+    private static int offset(Label.Align align, int room, int width) {
+        return switch (align) {
+            case LEFT -> 0;
+            case CENTER -> (room - width) / 2;
+            case RIGHT -> room - width;
+        };
+    }
+
+    /** A pill: its color with cut corners, the text on it; empty text or "0" draws nothing. */
+    private void badge(LineBuilder line, Badge bd, View view) {
+        String s = bd.shown(view);
+        if (s == null) {
+            return;
+        }
+        s = line.fit(s, 60);
+        int tw = line.visibleWidth(s);
+        int w = Math.max(Badge.HEIGHT, tw + 5);
+        TextColor color = bd.color().apply(view);
+        box(line, bd.x() + 1, bd.y(), w - 2, 1, color);
+        box(line, bd.x(), bd.y() + 1, w, Badge.HEIGHT - 2, color);
+        box(line, bd.x() + 1, bd.y() + Badge.HEIGHT - 1, w - 2, 1, color);
+        line.text(s, bd.x() + (w - tw + 1) / 2, bd.y() + 1, bd.textColor());
+        hitbox(line, bd.x(), bd.y(), w, Badge.HEIGHT, null, tooltip(bd.tooltip(), view));
+    }
+
+    /** Columns from the bottom of the frame, pixel exact; labels below, tooltips per column. */
+    private void chart(LineBuilder line, Chart ct, View view) {
+        Frame bg = frame(ct.frame());
+        int t = bg == null ? 8 : bg.tileSize();
+        int w = Math.max(2 * t, ct.width() / t * t);
+        int h = Math.max(2 * t, ct.height() / t * t);
+        if (bg != null) {
+            line.frame(bg, ct.x(), ct.y(), w, h, null, null, null);
+        }
+        List<Double> values = ct.values().apply(view);
+        List<String> labels = ct.labels().apply(view);
+        int n = values.size();
+        if (n == 0) {
+            return;
+        }
+        double max = ct.maxOf(view, values);
+        int innerW = w - 2;
+        int innerH = h - 2;
+        int gap = n > 1 ? ct.gap() : 0;
+        int colW = Math.max(1, (innerW - gap * (n - 1)) / n);
+        int x0 = ct.x() + 1 + Math.max(0, (innerW - (colW * n + gap * (n - 1))) / 2);
+        for (int i = 0; i < n; i++) {
+            double v = values.get(i) == null ? 0 : values.get(i);
+            double share = Bar.ratio(v, max);
+            int ch = (int) Math.round(share * innerH);
+            int cx = x0 + i * (colW + gap);
+            if (ch > 0) {
+                box(line, cx, ct.y() + 1 + innerH - ch, colW, ch, ct.fill().apply(view, share));
+            }
+            String label = i < labels.size() ? labels.get(i) : null;
+            if (label != null && !label.isBlank()) {
+                line.centered(line.fit(label, colW + gap), cx - gap / 2, colW + gap, ct.y() + h + 2, skinText(null));
+            }
+            Component tip = ct.tooltip() != null ? ct.tooltip().apply(view, i)
+                : Component.text((label == null || label.isBlank() ? "" : label + ": ")
+                    + de.flyingfinger.glyphwork.dialog.FormValues.format(v));
+            hitbox(line, cx, ct.y() + 1, colW + (i < n - 1 ? gap : 0), innerH, null, tip);
+        }
+    }
+
+    /** A filled rectangle from the fill strips (14, 6 and 1 px high); nothing without them. */
+    private void box(LineBuilder line, int x, int y, int w, int h, TextColor color) {
+        if (fills == null) {
+            warnOnce("fills-off", "No fill strips in the pack: badges and charts are not drawn");
+            return;
+        }
+        int yy = y;
+        int rest = h;
+        for (int sh : new int[] {14, 6, 1}) {
+            de.flyingfinger.glyphwork.font.Sheet strips = fills.forHeight(sh);
+            while (strips != null && w > 0 && rest >= sh) {
+                strip(line, strips, x, yy, w, color);
+                yy += sh;
+                rest -= sh;
+            }
         }
     }
 

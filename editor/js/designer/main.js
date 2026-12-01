@@ -242,7 +242,7 @@ function pixelOf(e) {
   return [(e.clientX - r.left) * (stage.width / r.width) / zoom, (e.clientY - r.top) * (stage.height / r.height) / zoom];
 }
 
-const RESIZABLE = new Set(['button', 'panel', 'hitbox', 'label', 'slider', 'choice', 'list', 'grid', 'tabs', 'scroll']);
+const RESIZABLE = new Set(['button', 'panel', 'hitbox', 'label', 'slider', 'choice', 'list', 'grid', 'tabs', 'scroll', 'section', 'segments', 'stepper', 'table', 'chart']);
 const resizable = (el) => el && el.use == null && RESIZABLE.has(kindOf(el)) && !(kindOf(el) === 'panel' && el.shape != null);
 
 function hitElement(px, py) {
@@ -342,9 +342,16 @@ function resize(start, dw, dh) {
   let el = start;
   const set = (key, v) => { el = setField(el, key, v); };
   switch (k) {
-    case 'scroll': case 'tabs': {
+    case 'scroll': case 'tabs': case 'section': case 'chart': {
       set('width', Math.max(32, snapTo(n(start.width, 160) + dw)));
-      set('height', Math.max(32, snapTo(n(start.height, 100) + dh)));
+      set('height', Math.max(k === 'section' ? 16 : 32, snapTo(n(start.height, 100) + dh)));
+      break;
+    }
+    case 'segments': case 'stepper': set('width', Math.max(32, snapTo(n(start.width, k === 'stepper' ? 64 : 120) + dw))); break;
+    case 'table': {
+      const rh = n(start['row-height'], 12);
+      set('width', Math.max(32, snapTo(n(start.width, 160) + dw)));
+      set('rows', Math.max(1, Math.round((n(start.rows, 4) * rh + dh) / rh)));
       break;
     }
     case 'button': case 'panel': case 'hitbox': {
@@ -483,7 +490,8 @@ function addElement(type) {
   before();
   const el = create(type, 8, 8, de());
   // place it below the lowest element so it does not cover others
-  const bottom = Math.max(8, ...((last?.boxes || []).filter((b) => !b.hidden).map((b) => b.y + b.h + 4)));
+  // by the unmoved layout: open height of closed sections, elements below them where they really are
+  const bottom = Math.max(8, ...((last?.boxes || []).filter((b) => !b.hidden).map((b) => b.y + (b.shift || 0) + (b.full ?? b.h) + 4)));
   el.y = bottom;
   if (el.var != null) {
     menu.variables = menu.variables && typeof menu.variables === 'object' ? menu.variables : {};
@@ -540,7 +548,9 @@ const ACTION_EXAMPLES = () => [
 ];
 
 function labelFor(key) {
-  return FIELD_KEY[key] ? t(FIELD_KEY[key]) : key;
+  // a label of its own for some types ("values" of a chart are no template values)
+  const own = FIELD_KEY[`${kindOf(current() || {})}.${key}`];
+  return own ? t(own) : FIELD_KEY[key] ? t(FIELD_KEY[key]) : key;
 }
 
 /**

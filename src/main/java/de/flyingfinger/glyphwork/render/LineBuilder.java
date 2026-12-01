@@ -66,6 +66,14 @@ public final class LineBuilder {
     private int clipBottom = Integer.MAX_VALUE;
     private int shift;
     private int extent = Integer.MIN_VALUE;
+    // moves everything below a folded section up; windows (scroll panes) move along with it
+    private int moved;
+
+    /** Moves everything drawn from now on by {@code dy} px more (folded sections); returns this. */
+    public LineBuilder move(int dy) {
+        moved += dy;
+        return this;
+    }
 
     /**
      * From now on moves everything by {@code shift} px and draws only what lies completely in
@@ -92,7 +100,7 @@ public final class LineBuilder {
     private int place(int y, int h) {
         extent = Math.max(extent, y + h);
         int yy = y + shift;
-        return yy >= clipTop && yy + h <= clipBottom ? yy : SKIP;
+        return yy >= clipTop && yy + h <= clipBottom ? yy + moved : SKIP;
     }
 
     private Line line(int index) {
@@ -266,13 +274,13 @@ public final class LineBuilder {
      * (at most 4 px from the one asked for).
      */
     public int head(Component head, int x, int top) {
-        int index = Math.max(1, Math.round((top + shift + 1) / (float) ShiftFonts.LINE));
+        int index = Math.max(1, Math.round((top + shift + moved + 1) / (float) ShiftFonts.LINE));
         int got = index * ShiftFonts.LINE - 1;
-        extent = Math.max(extent, got - shift + HEAD);
-        if (got >= clipTop && got + HEAD <= clipBottom) {
+        extent = Math.max(extent, got - shift - moved + HEAD);
+        if (got - moved >= clipTop && got - moved + HEAD <= clipBottom) {
             line(index).drawComponent(head, HEAD, x);
         }
-        return got - shift;
+        return got - shift - moved;
     }
 
     /** Text horizontally centered in [x, x + w). */

@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.6.0-mc1.21.11 – Paper 1.21.11, sections, tables, charts, Java tab
+
+The 1.21.11 build of 1.6.0 (see 1.6.0 below): sections and accordions, segments, stepper, table,
+badge and chart, API methods for what YAML menus use, and the designer's Java tab. The new elements
+are tested in the 1.21.11 client; Java 21, pack format 75, the 66 icons newer than 1.21.11 stay
+empty.
+
+## 1.6.0 – sections, tables, charts, Java tab
+
+Menus, configs and plugins made for 1.0 to 1.5 keep working. Supports Paper 26.1 to 26.3 (and
+1.21.11 as `1.6.0-mc1.21.11`). Six new elements, new API methods for what YAML menus use, and the
+designer writes a menu as Java code. The new elements and API methods are experimental.
 
 - **Sections and accordions** (`type: section`, API `Section`): a title bar that opens and closes
   the area below it; while closed, what lies below it in its column moves up. Sections with the same `group` form an

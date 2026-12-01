@@ -183,7 +183,7 @@ export function setField(el, key, value) {
  * version once something new for it is committed).
  */
 export const VERSIONS = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
-export const RELEASED = '1.5';
+export const RELEASED = '1.6';
 export const LATEST = RELEASED;
 
 /** Whether a version is not released yet. */

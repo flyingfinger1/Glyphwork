@@ -155,6 +155,30 @@ YAML menus add their sizes by themselves.
 `y` of a label is the top of the glyphs; capitals are 7 px high, so text centered in a 16 px
 button starts 4 px below the button's top.
 
+## YAML menus, cooldowns, feeds *(experimental, since 1.6)*
+
+Plugins can use what YAML menus are built from:
+
+```java
+Scene rules = Glyphwork.get().menu("rules");          // plugins/Glyphwork/menus/rules.yml, null if missing
+if (rules != null) click.open(rules);
+Glyphwork.get().giveMenuItem(player, "hub");          // the item of a menu with open-on: item
+
+Duration left = Glyphwork.get().cooldownLeft(player, "daily", Duration.ofHours(24));
+if (left.isZero()) { reward(player); Glyphwork.get().startCooldown(player, "daily"); }
+
+ListView.of("news", 8, 20, 160, 5, v -> Glyphwork.get().feed(v, "https://example.org/feed.xml"))
+    .text(e -> e.get("title"));                      // title, summary, text, date, link, author, feed
+Glyphwork.get().web(view, "stats.top");             // a web source of config.yml (web:), flattened
+```
+
+- `menu(id)` returns the menu as loaded now (after `/glyphwork reload` the new one); its
+  `permission` is not checked.
+- Cooldowns are kept with the player (across restarts) and shared with YAML menus:
+  `cooldown-key: daily` is the key `"daily"`, an element with only an `id` uses `"<menu>/<id>"`.
+- `feed` and `web` load in the background and cache like `items-from`; call them while rendering
+  (the view is drawn again when the first answer arrives).
+
 ## Clicks and navigation
 
 Handlers get a `Click` (runs on the main thread):

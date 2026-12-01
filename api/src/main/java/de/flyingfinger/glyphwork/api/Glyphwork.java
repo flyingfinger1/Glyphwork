@@ -110,4 +110,53 @@ public interface Glyphwork {
     /** Like {@link #imageSize(String, int, int)}, for {@link Image#scale(double)}. */
     @org.jetbrains.annotations.ApiStatus.Experimental
     void imageScale(String image, double scale);
+
+    /**
+     * The screen of a YAML menu in {@code plugins/Glyphwork/menus/} by its id (the file name without
+     * {@code .yml}), as loaded now, or null if there is none. Open it with {@link Click#open} or
+     * {@link #open}; the menu's {@code permission} is not checked here (since 1.6).
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    @Nullable Scene menu(String id);
+
+    /**
+     * Gives the player the menu item of a YAML menu ({@code open-on: item}), like its
+     * {@code give-item} action: not if the player carries it already, may not open the menu or the
+     * menu has no item (since 1.6).
+     *
+     * @return whether an item was given
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    boolean giveMenuItem(Player player, String menuId);
+
+    /**
+     * Time left of a wait time: {@link java.time.Duration#ZERO} when {@code key} was never started
+     * for the player or {@code length} has passed since. Kept with the player (across restarts),
+     * shared with YAML menus: their {@code cooldown-key: daily} is the key {@code "daily"}, an element
+     * with only an {@code id} uses {@code "<menu>/<id>"} (since 1.6).
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    java.time.Duration cooldownLeft(Player player, String key, java.time.Duration length);
+
+    /** Starts the wait time under {@code key} now (see {@link #cooldownLeft}) (since 1.6). */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    void startCooldown(Player player, String key);
+
+    /**
+     * Entries of an RSS or Atom feed, one map per entry with {@code title}, {@code summary},
+     * {@code text}, {@code date}, {@code link}, {@code author}, {@code feed}: loaded in the
+     * background and cached like YAML {@code items-from: "rss:..."} ({@code feeds:} in config.yml).
+     * While it loads for the first time the list is empty and the view is drawn again shortly
+     * after; call it while rendering, e.g. in the items function of a list (since 1.6).
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    java.util.List<java.util.Map<String, String>> feed(View view, String url);
+
+    /**
+     * Entries of a web source of config.yml ({@code web:}), like YAML {@code items-from: "web:..."}:
+     * {@code "name"} or {@code "name.path.to.list"}, every element of the array there flattened into
+     * a map ({@code "stats.kills"}). Empty for an unknown source or while loading (since 1.6).
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    java.util.List<java.util.Map<String, String>> web(View view, String source);
 }

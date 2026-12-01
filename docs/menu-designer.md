@@ -61,7 +61,8 @@ server with that version.
    menu from the clipboard (YAML tab, then *Apply*). The *Menu* tab holds title, size, command,
    permission, refresh and the file name used for the download.
 2. **Add elements** from the palette: text, button, panel, click area, icon, list, grid, slider,
-   checkbox, choice, bar, picture, head, tabs, scroll pane. A new element goes below the others,
+   checkbox, choice, bar, picture, head, tabs, scroll pane, and since 1.6 section, segments, stepper,
+   table, badge and chart. A new element goes below the others,
    and the menu grows if needed. The elements of a tab or scroll pane are edited as YAML in that
    element; *Try it* switches tabs and scrolls with a click. The preview cuts a scroll pane by
    pixel, the game leaves out what does not fit completely. Below lists and grids a dashed area
@@ -88,6 +89,15 @@ server with that version.
    navigation are written to the log.
 7. **Download** the file and put it into `plugins/Glyphwork/menus/`, then `/glyphwork reload`.
 
+**As Java code:** the *Java* tab (read-only) shows the same menu built with the
+[Java API](api.md): a class with `scene()` that returns the `Scene`, ready to copy into a plugin
+(`Glyphwork.get().open(player, MyMenu.scene())`). Placeholders become code (`%player%`,
+`%menu_x%` as variables kept per player, `%online%`; others go through a `placeholder(...)` method
+to hook PlaceholderAPI into), conditions and actions too. `open:` other YAML menus, `give-item`,
+cooldowns (shared with the YAML menu) and `rss:` / `web:` lists use the API methods of 1.6, forms
+become `Form.builder(...)` code and `command:` a `registerCommand(plugin)` method (Paper's command
+API). What is left (`open-on`, `persist`, `plain`) is a `// TODO` in the code and listed at the top.
+
 ## Limits
 
 - Minecraft's textures and font cannot be shipped: without a loaded jar, item icons are
@@ -107,3 +117,4 @@ are copies of the plugin's `item_icons.json` and `vanilla_text.json` in `editor/
 `tools/editor-parity.mjs` checks that they match.
 `menu-render.js` draws a menu like the plugin's `SceneRenderer` (templates, conditions,
 variables, heads on the 9 px grid, rounded frames) and has no DOM, so it also runs in Node.
+`java-export.js` writes the Java tab, mirroring `Menus.java` (YAML -> API calls); also without DOM.

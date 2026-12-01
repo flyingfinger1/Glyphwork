@@ -105,6 +105,7 @@
       <button data-tab="forms" data-i18n="tabForms">Formulare</button>
       <button data-tab="templates" data-i18n="tabTemplates">Vorlagen</button>
       <button data-tab="yaml" data-i18n="tabYaml">YAML</button>
+      <button data-tab="java" data-i18n="tabJava">Java</button>
     </div>
     <div class="tab-element"><div id="elementProps" class="props"></div></div>
     <div class="tab-menu" hidden><div id="menuProps" class="props"></div></div>
@@ -136,6 +137,13 @@
       <div class="row">
         <button id="applyYaml" data-i18n="apply">Übernehmen</button>
         <button id="copyYaml" data-i18n="copy">Kopieren</button>
+      </div>
+    </div>
+    <div class="tab-java" hidden>
+      <p class="hint" data-i18n="javaHint"></p>
+      <textarea id="javaText" rows="30" spellcheck="false" readonly wrap="off"></textarea>
+      <div class="row">
+        <button id="copyJava" data-i18n="copy">Kopieren</button>
       </div>
     </div>
   </section>

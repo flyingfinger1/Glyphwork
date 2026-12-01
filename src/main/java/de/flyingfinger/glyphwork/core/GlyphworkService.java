@@ -267,6 +267,46 @@ public final class GlyphworkService implements Glyphwork {
     /** Where {@link #imageSize} and {@link #imageScale} go (the plugin adds them to the pack). */
     private volatile Consumer<de.flyingfinger.glyphwork.font.ImageCatalog.SizeRequest> imageSizes = r -> { };
 
+    /** YAML menus by id and their items, set by the plugin (they are reloaded with /glyphwork reload). */
+    private java.util.function.Function<String, @org.jspecify.annotations.Nullable Scene> menus = id -> null;
+    private java.util.function.BiPredicate<Player, String> menuItems = (p, id) -> false;
+
+    public void onMenus(java.util.function.Function<String, @org.jspecify.annotations.Nullable Scene> menus,
+                        java.util.function.BiPredicate<Player, String> menuItems) {
+        this.menus = menus;
+        this.menuItems = menuItems;
+    }
+
+    @Override
+    public @org.jspecify.annotations.Nullable Scene menu(String id) {
+        return id == null ? null : menus.apply(id.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    @Override
+    public boolean giveMenuItem(Player player, String menuId) {
+        return player != null && menuId != null && menuItems.test(player, menuId.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    @Override
+    public java.time.Duration cooldownLeft(Player player, String key, java.time.Duration length) {
+        return de.flyingfinger.glyphwork.menu.MenuApi.cooldownLeft(player, key, length);
+    }
+
+    @Override
+    public void startCooldown(Player player, String key) {
+        de.flyingfinger.glyphwork.menu.MenuApi.startCooldown(player, key);
+    }
+
+    @Override
+    public java.util.List<java.util.Map<String, String>> feed(de.flyingfinger.glyphwork.api.View view, String url) {
+        return de.flyingfinger.glyphwork.menu.MenuApi.feed(view, url);
+    }
+
+    @Override
+    public java.util.List<java.util.Map<String, String>> web(de.flyingfinger.glyphwork.api.View view, String source) {
+        return de.flyingfinger.glyphwork.menu.MenuApi.web(view, source);
+    }
+
     public void onImageSize(Consumer<de.flyingfinger.glyphwork.font.ImageCatalog.SizeRequest> imageSizes) {
         this.imageSizes = imageSizes;
     }

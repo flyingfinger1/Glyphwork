@@ -23,9 +23,9 @@
   web sources, cached like `items-from`).
 - **Designer: Java tab.** Shows the menu as Java code of the API (read-only, to copy): a class
   with `scene()`, placeholders, conditions, variables and actions as code, forms as
-  `Form.builder(...)`, the command as `registerCommand(plugin)`, other menus, menu items,
-  cooldowns and feeds through the new API methods; what is left (`open-on`, `persist`, `plain`)
-  is a `// TODO`.
+  `Form.builder(...)`, the command as `registerCommand(plugin)`, `open-on` as
+  `registerTriggers(plugin)` (join, menu item), `persist` in the player's data, `plain` as the
+  plain view, other menus, menu items, cooldowns and feeds through the new API methods.
 
 ## 1.5.0 – click sound, bar colors
 

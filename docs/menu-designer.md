@@ -95,8 +95,11 @@ server with that version.
 `%menu_x%` as variables kept per player, `%online%`; others go through a `placeholder(...)` method
 to hook PlaceholderAPI into), conditions and actions too. `open:` other YAML menus, `give-item`,
 cooldowns (shared with the YAML menu) and `rss:` / `web:` lists use the API methods of 1.6, forms
-become `Form.builder(...)` code and `command:` a `registerCommand(plugin)` method (Paper's command
-API). What is left (`open-on`, `persist`, `plain`) is a `// TODO` in the code and listed at the top.
+become `Form.builder(...)` code, `command:` a `registerCommand(plugin)` method (Paper's command
+API) and `open-on:` a `registerTriggers(plugin)` method with a listener (open on join once the
+resource pack is there, the menu item: given, opens the menu, kept on drop and death). `persist:`
+variables are kept in the player's data (key `myplugin:<menu>/<name>`, rename it to your plugin),
+`plain:` becomes `Scene.Builder.plain(...)`. Anything the generator does not know is a `// TODO`.
 
 ## Limits
 

@@ -1,8 +1,8 @@
 // Turns a YAML menu (as parsed into plain objects) into Java code that builds the same screen with
 // Glyphwork's API (docs/api.md), like Menus.java does at runtime. Read-only output of the designer.
 // Other YAML menus, menu items, cooldowns, feeds and web sources go through Glyphwork's API (1.6),
-// forms become Form.builder(...) code and the command a Paper command; what is left (open-on,
-// persist, plain) becomes a "// TODO" comment, so the code still compiles.
+// forms become Form.builder(...) code, the command a Paper command, open-on a listener, persist
+// the player's data and plain the scene's plain view. Anything unknown becomes a "// TODO".
 
 import { NAMED, optionsOf, parseCondition, plain } from './menu-render.js';
 
@@ -883,6 +883,193 @@ class Gen {
     return method;
   }
 
+  /** Names of the variables kept with the player ("persist: true" = all, or a list). */
+  persist() {
+    const m = this.menu;
+    const vars = m.variables && typeof m.variables === 'object' ? Object.keys(m.variables).map((k) => k.toLowerCase()) : [];
+    if (m.persist === true || m.persist === 'true') return vars;
+    return list(m.persist === false || m.persist === 'false' ? [] : m.persist).map((n) => n.trim().toLowerCase()).filter((n) => vars.includes(n));
+  }
+
+  /** .plain(...) / .plainColumns(n) for "plain:" (the menu's own plain view), or null. */
+  plainView() {
+    const raw = this.menu.plain;
+    if (raw == null) return null;
+    const els = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? raw.elements : null;
+    const kids = this.children(Array.isArray(els) ? els : [], 0, 0);
+    const out = [`.plain(${this.listOf(kids)})`];
+    const cols = raw && !Array.isArray(raw) ? int(raw.columns, 0) : 0;
+    if (cols) out.push(`.plainColumns(${cols})`);
+    return out;
+  }
+
+  /**
+   * registerTriggers(plugin) for "open-on:": open on join (after the resource pack, like the YAML
+   * menu) and the menu item (given on join, opens the menu, kept on drop and death).
+   */
+  triggers() {
+    const on = this.menu['open-on'];
+    if (!on || typeof on !== 'object') return null;
+    const j = String(on.join ?? 'false').trim().toLowerCase();
+    const join = ['true', 'yes', 'always', 'first'].includes(j);
+    const firstOnly = j === 'first';
+    let item = null;
+    if (typeof on.item === 'string') item = { material: on.item, slot: 8, give: 'join', keep: true, lore: [] };
+    else if (on.item && typeof on.item === 'object') {
+      item = { material: on.item.material ?? 'compass', name: on.item.name, lore: list(on.item.lore), slot: int(on.item.slot, 8),
+        give: String(on.item.give ?? 'join').toLowerCase(), keep: !(on.item.keep === false || on.item.keep === 'false') };
+    }
+    if (!join && !item) return null;
+    this.imp('org.bukkit.plugin.java.JavaPlugin', 'org.bukkit.entity.Player', 'org.bukkit.event.EventHandler',
+      'org.bukkit.event.Listener', 'org.bukkit.event.player.PlayerJoinEvent', 'de.flyingfinger.glyphwork.api.Glyphwork');
+    const L = [];
+    const add = (...l) => L.push(...l);
+    add(`/** Registers "open-on:" of the YAML menu; call it in your plugin's onEnable. */`);
+    add('public static void registerTriggers(JavaPlugin plugin) {');
+    add(`${IND}plugin.getServer().getPluginManager().registerEvents(new Triggers(plugin), plugin);`);
+    add('}');
+    add('');
+    add('private static final class Triggers implements Listener {');
+    add('');
+    add(`${IND}private final JavaPlugin plugin;`);
+    if (join) {
+      this.imp('java.util.Map', 'java.util.HashMap', 'java.util.UUID', 'org.bukkit.scheduler.BukkitTask',
+        'org.bukkit.event.player.PlayerResourcePackStatusEvent', 'org.bukkit.event.player.PlayerQuitEvent');
+      add(`${IND}/** Players whose screen opens once their resource pack is there (at the latest after 30 s). */`);
+      add(`${IND}private final Map<UUID, BukkitTask> waiting = new HashMap<>();`);
+    }
+    if (item) {
+      this.imp('org.bukkit.NamespacedKey', 'org.bukkit.Material', 'org.bukkit.inventory.ItemStack', 'org.bukkit.inventory.meta.ItemMeta',
+        'org.bukkit.persistence.PersistentDataType', 'org.bukkit.event.block.Action', 'org.bukkit.event.player.PlayerInteractEvent',
+        'net.kyori.adventure.text.format.TextDecoration');
+      add(`${IND}/** Marks the menu item, so that it is found again (also after restarts). */`);
+      add(`${IND}private final NamespacedKey marker;`);
+      if (item.keep) {
+        this.imp('java.util.Map', 'java.util.HashMap', 'java.util.UUID', 'org.bukkit.event.player.PlayerDropItemEvent',
+          'org.bukkit.event.entity.PlayerDeathEvent', 'org.bukkit.event.player.PlayerRespawnEvent');
+        add(`${IND}private final Map<UUID, Boolean> diedWithItem = new HashMap<>();`);
+      }
+    }
+    add('');
+    add(`${IND}Triggers(JavaPlugin plugin) {`);
+    add(`${IND}${IND}this.plugin = plugin;`);
+    if (item) add(`${IND}${IND}this.marker = new NamespacedKey(plugin, ${lit('menu-item/' + this.id.replace(/[^a-z0-9._-]/g, '_'))});`);
+    add(`${IND}}`);
+    add('');
+    add(`${IND}@EventHandler`);
+    add(`${IND}public void onJoin(PlayerJoinEvent event) {`);
+    add(`${IND}${IND}Player p = event.getPlayer();`);
+    const gives = item && !['no', 'false', 'never'].includes(item.give);
+    if ((gives && item.give === 'first') || firstOnly) add(`${IND}${IND}boolean first = !p.hasPlayedBefore();`);
+    if (gives && item.give === 'first') {
+      add(`${IND}${IND}if (first) {`, `${IND}${IND}${IND}giveItem(p);`, `${IND}${IND}}`);
+    } else if (gives) {
+      add(`${IND}${IND}giveItem(p);`);
+    }
+    if (join) {
+      if (firstOnly) add(`${IND}${IND}if (!first) {`, `${IND}${IND}${IND}return;`, `${IND}${IND}}`);
+      add(`${IND}${IND}// the screen needs Glyphwork's resource pack: open it when the pack is there (or after 30 s)`);
+      add(`${IND}${IND}waiting.put(p.getUniqueId(), plugin.getServer().getScheduler().runTaskLater(plugin, () -> open(p), 20 * 30));`);
+      add(`${IND}}`);
+      add('');
+      add(`${IND}@EventHandler`);
+      add(`${IND}public void onPack(PlayerResourcePackStatusEvent event) {`);
+      add(`${IND}${IND}if (event.getStatus() == PlayerResourcePackStatusEvent.Status.ACCEPTED
+${IND}${IND}${IND}${IND}|| event.getStatus() == PlayerResourcePackStatusEvent.Status.DOWNLOADED
+${IND}${IND}${IND}${IND}|| !waiting.containsKey(event.getPlayer().getUniqueId())) {`);
+      add(`${IND}${IND}${IND}return;`);
+      add(`${IND}${IND}}`);
+      add(`${IND}${IND}Player p = event.getPlayer();`);
+      add(`${IND}${IND}plugin.getServer().getScheduler().runTaskLater(plugin, () -> open(p), 20);`);
+      add(`${IND}}`);
+      add('');
+      add(`${IND}@EventHandler`);
+      add(`${IND}public void onQuit(PlayerQuitEvent event) {`);
+      add(`${IND}${IND}BukkitTask t = waiting.remove(event.getPlayer().getUniqueId());`);
+      add(`${IND}${IND}if (t != null) {`);
+      add(`${IND}${IND}${IND}t.cancel();`);
+      add(`${IND}${IND}}`);
+      add(`${IND}}`);
+      add('');
+      add(`${IND}private void open(Player p) {`);
+      add(`${IND}${IND}BukkitTask t = waiting.remove(p.getUniqueId());`);
+      add(`${IND}${IND}if (t != null) {`);
+      add(`${IND}${IND}${IND}t.cancel();`);
+      add(`${IND}${IND}}`);
+      add(`${IND}${IND}if (p.isOnline()) {`);
+      add(`${IND}${IND}${IND}Glyphwork.get().open(p, scene());`);
+      add(`${IND}${IND}}`);
+      add(`${IND}}`);
+    } else {
+      add(`${IND}}`);
+    }
+    if (item) {
+      const deco = (t) => `MM.deserialize(${lit(t)}).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)`;
+      add('');
+      add(`${IND}@EventHandler`);
+      add(`${IND}public void onUse(PlayerInteractEvent event) {`);
+      add(`${IND}${IND}if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK || !isMenuItem(event.getItem())) {`);
+      add(`${IND}${IND}${IND}return;`);
+      add(`${IND}${IND}}`);
+      add(`${IND}${IND}event.setCancelled(true);                 // the item only opens the menu`);
+      add(`${IND}${IND}Glyphwork.get().open(event.getPlayer(), scene());`);
+      add(`${IND}}`);
+      if (item.keep) {
+        add('');
+        add(`${IND}@EventHandler(ignoreCancelled = true)`);
+        add(`${IND}public void onDrop(PlayerDropItemEvent event) {`);
+        add(`${IND}${IND}if (isMenuItem(event.getItemDrop().getItemStack())) {`);
+        add(`${IND}${IND}${IND}event.setCancelled(true);`);
+        add(`${IND}${IND}}`);
+        add(`${IND}}`);
+        add('');
+        add(`${IND}@EventHandler`);
+        add(`${IND}public void onDeath(PlayerDeathEvent event) {`);
+        add(`${IND}${IND}if (event.getDrops().removeIf(this::isMenuItem)) {`);
+        add(`${IND}${IND}${IND}diedWithItem.put(event.getEntity().getUniqueId(), true);`);
+        add(`${IND}${IND}}`);
+        add(`${IND}}`);
+        add('');
+        add(`${IND}@EventHandler`);
+        add(`${IND}public void onRespawn(PlayerRespawnEvent event) {`);
+        add(`${IND}${IND}if (diedWithItem.remove(event.getPlayer().getUniqueId()) != null) {`);
+        add(`${IND}${IND}${IND}plugin.getServer().getScheduler().runTask(plugin, () -> giveItem(event.getPlayer()));`);
+        add(`${IND}${IND}}`);
+        add(`${IND}}`);
+      }
+      add('');
+      add(`${IND}/** Gives the menu item (hotbar slot ${item.slot}) unless the player carries it already. */`);
+      add(`${IND}private void giveItem(Player p) {`);
+      add(`${IND}${IND}for (ItemStack i : p.getInventory().getContents()) {`);
+      add(`${IND}${IND}${IND}if (isMenuItem(i)) {`);
+      add(`${IND}${IND}${IND}${IND}return;`);
+      add(`${IND}${IND}${IND}}`);
+      add(`${IND}${IND}}`);
+      add(`${IND}${IND}ItemStack item = new ItemStack(Material.${String(item.material).replace(/^minecraft:/i, '').toUpperCase()});`);
+      add(`${IND}${IND}ItemMeta meta = item.getItemMeta();`);
+      if (item.name != null) add(`${IND}${IND}meta.displayName(${deco(item.name)});`);
+      if (item.lore.length) {
+        this.imp('java.util.List');
+        add(`${IND}${IND}meta.lore(List.of(${item.lore.map(deco).join(', ')}));`);
+      }
+      add(`${IND}${IND}meta.getPersistentDataContainer().set(marker, PersistentDataType.STRING, ${lit(this.id)});`);
+      add(`${IND}${IND}item.setItemMeta(meta);`);
+      add(`${IND}${IND}ItemStack there = p.getInventory().getItem(${item.slot});`);
+      add(`${IND}${IND}if (there == null || there.getType().isAir()) {`);
+      add(`${IND}${IND}${IND}p.getInventory().setItem(${item.slot}, item);`);
+      add(`${IND}${IND}} else {`);
+      add(`${IND}${IND}${IND}p.getInventory().addItem(item).values().forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));`);
+      add(`${IND}${IND}}`);
+      add(`${IND}}`);
+      add('');
+      add(`${IND}private boolean isMenuItem(ItemStack item) {`);
+      add(`${IND}${IND}return item != null && item.hasItemMeta() && item.getItemMeta().getPersistentDataContainer().has(marker);`);
+      add(`${IND}}`);
+    }
+    add('}');
+    return L.join('\n');
+  }
+
   /** registerCommand(plugin) for the menu's command: (Paper's command API). */
   command() {
     const m = this.menu;
@@ -944,10 +1131,9 @@ class Gen {
     for (const el of m.elements || []) {
       for (const e of this.expand(el)) add(`.add(${this.element(e)})`);
     }
-    if (m['open-on'] != null) this.todo('open-on (join, item): open the screen from your own listener');
-    if (m.persist != null) this.todo('persist: variables are kept only while the player is online (store them yourself)');
-    if (m.plain != null) this.todo('plain: build the plain view with Scene.Builder.plain(...)');
     if (m.permission != null && m.command == null) this.todo(`permission ${m.permission}: check it before you open the screen`);
+    const plainView = this.plainView();
+    if (plainView) chain.push(...plainView);
 
     const body = [];
     body.push(`/** Builds the screen once; show it with {@code Glyphwork.get().open(player, ${this.cls}.scene())}. */`);
@@ -958,7 +1144,9 @@ class Gen {
     body.push('}');
 
     if (this.helpers.has('vars')) this.imp('java.util.Map');
+    if (this.helpers.has('vars') && this.persist().length) this.imp('java.util.Set');
     const command = this.command();
+    const triggers = this.triggers();
     const helpers = this.helperCode();
     const out = [];
     out.push(`// ${this.cls}.java: the menu "${this.id}" built with Glyphwork's Java API (generated by the menu designer`);
@@ -979,13 +1167,17 @@ class Gen {
       const vars = m.variables && typeof m.variables === 'object' ? Object.entries(m.variables) : [];
       out.push(`${IND}/** Start values of the menu's variables (YAML "variables:"). */`);
       out.push(`${IND}private static final Map<String, String> DEFAULTS = Map.of(${vars.map(([k, v]) => `${lit(String(k).toLowerCase())}, ${lit(v ?? '')}`).join(', ')});`);
+      if (this.persist().length) {
+        out.push(`${IND}/** Variables kept with the player across logouts and restarts (YAML "persist:"). */`);
+        out.push(`${IND}private static final Set<String> PERSIST = Set.of(${this.persist().map(lit).join(', ')});`);
+      }
     }
     out.push('');
     out.push(`${IND}private ${this.cls}() {`);
     out.push(`${IND}}`);
     out.push('');
     for (const l of body) out.push(IND + l.replace(/\n/g, '\n' + IND));
-    const extra = [command, ...[...this.forms.values()].map((f) => f.code)].filter(Boolean);
+    const extra = [command, triggers, ...[...this.forms.values()].map((f) => f.code)].filter(Boolean);
     for (const hl of [...extra, ...helpers]) {
       out.push('');
       for (const l of hl.split('\n')) out.push(l ? IND + l : '');
@@ -997,7 +1189,38 @@ class Gen {
 
   helperCode() {
     const h = [];
-    if (this.helpers.has('vars')) {
+    if (this.helpers.has('vars') && this.persist().length) {
+      this.imp('de.flyingfinger.glyphwork.api.View', 'de.flyingfinger.glyphwork.api.Click', 'org.bukkit.NamespacedKey',
+        'org.bukkit.persistence.PersistentDataType');
+      h.push(`/**
+ * A menu variable for this viewer: set on this screen, else kept with the player (PERSIST,
+ * YAML "persist:"), else its start value.
+ */
+private static String var(View v, String name) {
+    String value = v.get("${this.id}:" + name, (String) null);
+    if (value == null && PERSIST.contains(name)) {
+        value = v.player().getPersistentDataContainer().get(dataKey(name), PersistentDataType.STRING);
+    }
+    return value != null ? value : DEFAULTS.getOrDefault(name, "");
+}
+
+/** Sets a variable (null: back to its start value); PERSIST ones are kept with the player. */
+private static void set(Click c, String name, String value) {
+    c.set("${this.id}:" + name, value);
+    if (PERSIST.contains(name)) {
+        if (value == null) {
+            c.player().getPersistentDataContainer().remove(dataKey(name));
+        } else {
+            c.player().getPersistentDataContainer().set(dataKey(name), PersistentDataType.STRING, value);
+        }
+    }
+}
+
+/** Where a kept variable is stored in the player's data (change "myplugin" to your plugin's name). */
+private static NamespacedKey dataKey(String name) {
+    return new NamespacedKey("myplugin", ${lit(this.id.replace(/[^a-z0-9._-]/g, '_') + '/')} + name);
+}`);
+    } else if (this.helpers.has('vars')) {
       this.imp('de.flyingfinger.glyphwork.api.View', 'de.flyingfinger.glyphwork.api.Click');
       h.push(`/** A menu variable for this viewer (kept per player while the screen is open). */
 private static String var(View v, String name) {
